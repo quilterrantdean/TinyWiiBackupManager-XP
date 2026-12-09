@@ -10,7 +10,8 @@ use twbm_common::util::sanitize_title;
 use twbm_games::{game::Game, import_entry::keep_valid_games};
 use wii_disc_info::game_id::GameID;
 
-struct Filter<'a> {
+#[derive(Clone)]
+pub(super) struct Filter<'a> {
     name: &'a str,
     extensions: &'a [&'a str],
 }
@@ -84,6 +85,7 @@ async fn pick_folder(_base: AsyncFileDialog, title: &'static str) -> Option<Path
     receiver.recv().await.ok().flatten()
 }
 
+#[cfg(not(all(target_os = "windows", feature = "dist-windows-xp")))]
 async fn pick_file(
     base: AsyncFileDialog,
     title: &'static str,
@@ -96,6 +98,7 @@ async fn pick_file(
         .map(PathBuf::from)
 }
 
+#[cfg(not(all(target_os = "windows", feature = "dist-windows-xp")))]
 async fn pick_files(
     base: AsyncFileDialog,
     title: &'static str,
@@ -111,6 +114,7 @@ async fn pick_files(
         .collect()
 }
 
+#[cfg(not(all(target_os = "windows", feature = "dist-windows-xp")))]
 async fn save_file(
     base: AsyncFileDialog,
     title: &'static str,
@@ -127,6 +131,32 @@ async fn save_file(
         .save_file()
         .await
         .map(PathBuf::from)
+}
+
+// Run common dialogs on separate threads, keeping the iced event loop responsive.
+#[cfg(all(target_os = "windows", feature = "dist-windows-xp"))]
+async fn xp_file_task(title: &'static str, filters: Vec<Filter<'static>>, multiple: bool, filename: Option<String>) -> Vec<PathBuf> {
+    let (sender, receiver) = smol::channel::bounded(1);
+    std::thread::spawn(move || {
+        let result = super::xp_file_dialog::select(title, &filters, multiple, filename.as_deref());
+        let _ = sender.send_blocking(result);
+    });
+    receiver.recv().await.unwrap_or_default()
+}
+
+#[cfg(all(target_os = "windows", feature = "dist-windows-xp"))]
+async fn pick_file(_base: AsyncFileDialog, title: &'static str, filter: Filter<'static>) -> Option<PathBuf> {
+    xp_file_task(title, vec![filter], false, None).await.into_iter().next()
+}
+
+#[cfg(all(target_os = "windows", feature = "dist-windows-xp"))]
+async fn pick_files(_base: AsyncFileDialog, title: &'static str, filter: Filter<'static>) -> Vec<PathBuf> {
+    xp_file_task(title, vec![filter], true, None).await
+}
+
+#[cfg(all(target_os = "windows", feature = "dist-windows-xp"))]
+async fn save_file(_base: AsyncFileDialog, title: &'static str, filename: String, filters: &'static [Filter<'static>]) -> Option<PathBuf> {
+    xp_file_task(title, filters.to_vec(), false, Some(filename)).await.into_iter().next()
 }
 
 pub fn make_pick_mount_point_dialog_task(base: AsyncFileDialog) -> Task<Message> {
