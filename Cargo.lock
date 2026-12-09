@@ -3823,6 +3823,9 @@ dependencies = [
 [[package]]
 name = "split-read"
 version = "6.2.0"
+dependencies = [
+ "tempfile",
+]
 
 [[package]]
 name = "static_assertions"

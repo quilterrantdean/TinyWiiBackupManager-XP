@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use anyhow::{Context, Result, bail};
-use std::{fs, io::{Cursor, Read}, path::Path};
+use std::{fs, io::{self, Cursor, Read, Write}, path::Path};
 use zip::{ZipArchive, read::{ExtractOptions, SymlinkExtractAction}};
 
 const USER_AGENT: &str = concat!(env!("CARGO_PKG_NAME"), "/", env!("CARGO_PKG_VERSION"));
@@ -80,6 +80,22 @@ pub fn get_string(uri: &str, timeout: u64) -> Result<String> {
     Ok(s)
 }
 
+// Do not truncate a file created by another operation between the existence
+// check and the download. Remove an incomplete file if writing fails.
+fn write_new_file(dest: &Path, bytes: &[u8]) -> Result<bool> {
+    let mut file = match fs::OpenOptions::new().write(true).create_new(true).open(dest) {
+        Ok(file) => file,
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => return Ok(false),
+        Err(error) => return Err(error.into()),
+    };
+    if let Err(error) = file.write_all(bytes).and_then(|_| file.flush()) {
+        drop(file);
+        let _ = fs::remove_file(dest);
+        return Err(error.into());
+    }
+    Ok(true)
+}
+
 /// Downloads a file, creating the parent directory if needed
 /// Skips if the file already exists
 pub fn download_file(uri: &str, dest: &Path) -> Result<bool> {
@@ -92,9 +108,7 @@ pub fn download_file(uri: &str, dest: &Path) -> Result<bool> {
     fs::create_dir_all(dest_parent)?;
 
     let bytes = get_bytes(uri, timeout::GENERIC_DOWNLOAD)?;
-    fs::write(dest, bytes)?;
-
-    Ok(true)
+    write_new_file(dest, &bytes)
 }
 
 pub fn download_file_with_fallback(uri: &str, dest: &Path, fallback: &str) -> Result<bool> {
@@ -127,9 +141,7 @@ pub fn post_then_download_file(uri: &str, data: &[u8], dest: &Path) -> Result<bo
     fs::create_dir_all(dest_parent)?;
 
     let bytes = post_bytes(uri, data, timeout::GENERIC_DOWNLOAD)?;
-    fs::write(dest, bytes)?;
-
-    Ok(true)
+    write_new_file(dest, &bytes)
 }
 
 #[cfg(test)]

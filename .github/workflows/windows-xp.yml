@@ -47,7 +47,7 @@ jobs:
           RUSTC_BOOTSTRAP: 1
         run: |
           $ErrorActionPreference = 'Continue'
-          cargo test --locked -p twbm-games -p twbm-toolbox -p twbm-http -p twbm-homebrew -p twbm-wiiload --features twbm-games/static-nod 2>&1 | Tee-Object -FilePath games-test.log
+          cargo test --locked -p split-read -p twbm-games -p twbm-toolbox -p twbm-http -p twbm-homebrew -p twbm-wiiload --features twbm-games/static-nod 2>&1 | Tee-Object -FilePath games-test.log
           $code = $LASTEXITCODE
           if ($code -ne 0) {
             $message = ((Get-Content games-test.log -Tail 60) -join "`n").Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A')
