@@ -63,3 +63,9 @@ This build is experimental: successful linking is not proof of compatibility;
 imports and actual startup and functionality on Windows XP must be tested before
 publishing it as a supported release. XP's system TLS may not negotiate with
 modern servers, so downloads and update checks can fail.
+
+The first build's import audit showed direct imports of post-XP kernel APIs,
+including SRW locks. YY-Thunks is not yet intercepting all Rust/SDK imports:
+the binary cannot currently be considered XP-compatible. The workflow checks
+for a subset of these known incompatible imports and fails if they remain; this
+check is not an exhaustive compatibility test.
