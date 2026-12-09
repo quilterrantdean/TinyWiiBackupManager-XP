@@ -13,7 +13,7 @@ sys-locale = "0.3"
 serde = { workspace = true }
 strum = { workspace = true }
 strum_macros = { workspace = true }
-twbm-idmap = { path = "../idmap" }
+twbm-idmap = { path = "../idmap", features = ["ascii-titles"] }
 
 [lints]
 workspace = true
