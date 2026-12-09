@@ -40,7 +40,7 @@ pub fn open_multi_disc_files(path: &Path) -> Result<Vec<File>> {
                             let candidate = if cfg!(windows) { name.to_ascii_lowercase() } else { name.to_owned() };
                             let prefix = if cfg!(windows) { expected_prefix.to_ascii_lowercase() } else { expected_prefix.clone() };
                             let end = if cfg!(windows) { end.to_ascii_lowercase() } else { end.to_owned() };
-                            let number = candidate.strip_prefix(&prefix).and_then(|s| s.strip_suffix(&end));
+                            let number = candidate.strip_prefix(prefix.as_str()).and_then(|s| s.strip_suffix(end.as_str()));
                             if number.and_then(|s| s.parse::<u64>().ok()).is_some_and(|n| n > i) {
                                 bail!("Missing split part {} while later part {} exists", discx_path.display(), name);
                             }
