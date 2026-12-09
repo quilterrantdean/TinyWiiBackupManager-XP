@@ -63,6 +63,11 @@ fn is_gpu_valid() -> bool {
 }
 
 pub fn main() -> iced::Result {
+    // Check the packaged filename with the same logic used by get_data_dir.
+    #[cfg(all(target_os = "windows", feature = "dist-windows-xp"))]
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--xp-portable-self-test")) {
+        std::process::exit(if crate::util::data_dir::is_portable() { 0 } else { 1 });
+    }
     // Explicit diagnostic for the XP release: exercise the exact TLS backend
     // and catalogue endpoint without starting the graphical application.
     #[cfg(all(target_os = "windows", feature = "dist-windows-xp"))]

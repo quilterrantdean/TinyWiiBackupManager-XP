@@ -59,7 +59,9 @@ The `Windows XP x86` Actions workflow cross-compiles on an x64 Windows runner
 with the i686 MSVC target, LLVM, the MSVC linker, VC-LTL and YY-Thunks. It targets the
 Pentium 4 Prescott and uses tiny-skia software rendering rather than wgpu.
 The resulting executable and its PE import report are workflow artifacts. Tagged
-releases also include the experimental `windows-xp-x86` executable.
+releases also include the experimental `windows-xp-x86-portable.exe` executable.
+Its name enables portable mode, storing data in `TinyWiiBackupManager-data`
+next to the executable.
 This build is experimental: successful linking is not proof of compatibility;
 imports and actual startup and functionality on Windows XP must be tested before
 publishing it as a supported release. The XP build uses bundled Rustls and public root certificates; online features

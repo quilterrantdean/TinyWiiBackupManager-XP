@@ -7,9 +7,10 @@
 > Most users should download `TinyWiiBackupManager-vX.X.X-windows-x64.exe`
 
 > [!WARNING]
-> **Windows XP x86 (experimental):** the `windows-xp-x86` build targets a
+> **Windows XP x86 (experimental):** the `windows-xp-x86-portable.exe` build targets a
 > Pentium 4 Prescott or newer with SSE3. It has not yet been validated on XP;
 > online features require testing on XP and a correctly set system clock.
+> Portable data is stored in `TinyWiiBackupManager-data` next to the executable.
 
 > [!TIP]
 > **:penguin: Linux installation:**\

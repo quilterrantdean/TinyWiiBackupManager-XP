@@ -110,7 +110,10 @@ jobs:
           VERSION_NAME: ${{ github.ref_type == 'tag' && github.ref_name || github.sha }}
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item target/i686-win7-windows-msvc/release/TinyWiiBackupManager.exe "dist/TinyWiiBackupManager-$env:VERSION_NAME-windows-xp-x86.exe"
+          $exe = "dist/TinyWiiBackupManager-$env:VERSION_NAME-windows-xp-x86-portable.exe"
+          Copy-Item target/i686-win7-windows-msvc/release/TinyWiiBackupManager.exe $exe
+          $process = Start-Process -FilePath $exe -ArgumentList '--xp-portable-self-test' -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw 'Packaged executable did not detect portable mode' }
       - name: Upload executable
         uses: actions/upload-artifact@v7
         with:
