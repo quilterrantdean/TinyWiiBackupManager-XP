@@ -107,3 +107,17 @@ pub fn select(title: &str, filters: &[Filter<'_>], multiple: bool, save_as: Opti
     }
     result
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_single_and_multiple_unicode_paths() {
+        let one: Vec<u16> = "C:\\jogos\\ação.iso\0\0".encode_utf16().collect();
+        assert_eq!(parse_selection(&one), [PathBuf::from("C:\\jogos\\ação.iso")]);
+        let many: Vec<u16> = "C:\\jogos\0ação.iso\0segundo.wbfs\0\0".encode_utf16().collect();
+        assert_eq!(parse_selection(&many), [PathBuf::from("C:\\jogos\\ação.iso"), PathBuf::from("C:\\jogos\\segundo.wbfs")]);
+        assert!(parse_selection(&[0, 0]).is_empty());
+    }
+}

@@ -24,7 +24,7 @@ impl FromExt for nod::common::Format {
         match ext.try_into() {
             Ok("iso" | "ISO" | "gcm" | "GCM") => Some(nod::common::Format::Iso),
             Ok("ciso" | "CISO") => Some(nod::common::Format::Ciso),
-            Ok("gcz" | "CGZ") => Some(nod::common::Format::Gcz),
+            Ok("gcz" | "GCZ") => Some(nod::common::Format::Gcz),
             Ok("rvz" | "RVZ") => Some(nod::common::Format::Rvz),
             Ok("wbfs" | "WBFS") => Some(nod::common::Format::Wbfs),
             Ok("wia" | "WIA") => Some(nod::common::Format::Wia),
@@ -40,7 +40,7 @@ pub struct OptimalThreads {
 }
 
 pub static OPTIMAL_THREADS: LazyLock<OptimalThreads> = LazyLock::new(|| {
-    let cores = std::thread::available_parallelism().map_or(0, |n| n.get());
+    let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
 
     let preloader = match cores {
         0 | 1 => 0,

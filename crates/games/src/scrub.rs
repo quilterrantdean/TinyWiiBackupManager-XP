@@ -10,6 +10,7 @@ use std::{
     ffi::OsStr,
     fs,
     io::{BufWriter, Write},
+    path::Path,
 };
 use twbm_common::config_contents::ConfigContents;
 
@@ -103,8 +104,55 @@ pub fn scrub_game(
         }
     }
 
-    fs::remove_dir_all(game.path())?;
-    fs::rename(tmp_game_dir, game.path())?;
+    replace_game_dir(game.path(), &tmp_game_dir)?;
 
     Ok(format!("Scrubbed {}", game.title()))
+}
+
+// Never delete the original before the completed output is in place. If the
+// second rename fails, restore the original; if restoration also fails, leave
+// both directories intact and report their locations for manual recovery.
+fn replace_game_dir(original: &Path, replacement: &Path) -> Result<()> {
+    let name = original.file_name().context("invalid game directory")?;
+    let mut backup_name = name.to_os_string();
+    backup_name.push(" TWBM BACKUP");
+    let backup = original.with_file_name(backup_name);
+    if backup.exists() {
+        anyhow::bail!("Backup already exists: {}", backup.display());
+    }
+    fs::rename(original, &backup).context("Could not preserve original game")?;
+    if let Err(error) = fs::rename(replacement, original) {
+        if let Err(restore) = fs::rename(&backup, original) {
+            anyhow::bail!("Could not install scrubbed game ({error}) or restore original ({restore}). Original: {}; new output: {}", backup.display(), replacement.display());
+        }
+        return Err(error).context("Could not install scrubbed game; original restored");
+    }
+    fs::remove_dir_all(&backup).with_context(|| format!("Game scrubbed, but the original backup could not be removed: {}", backup.display()))?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn restores_original_when_replacement_is_missing() {
+        let root = tempfile::tempdir().unwrap();
+        let original = root.path().join("game");
+        fs::create_dir(&original).unwrap();
+        fs::write(original.join("original"), b"data").unwrap();
+        assert!(replace_game_dir(&original, &root.path().join("missing")).is_err());
+        assert_eq!(fs::read(original.join("original")).unwrap(), b"data");
+    }
+    #[test]
+    fn refuses_to_overwrite_existing_backup() {
+        let root = tempfile::tempdir().unwrap();
+        let original = root.path().join("game");
+        let backup = root.path().join("game TWBM BACKUP");
+        let replacement = root.path().join("new");
+        fs::create_dir(&original).unwrap();
+        fs::create_dir(&backup).unwrap();
+        fs::create_dir(&replacement).unwrap();
+        assert!(replace_game_dir(&original, &replacement).is_err());
+        assert!(original.exists() && backup.exists() && replacement.exists());
+    }
 }

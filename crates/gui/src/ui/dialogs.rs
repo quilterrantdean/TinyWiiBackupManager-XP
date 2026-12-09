@@ -12,8 +12,8 @@ use wii_disc_info::game_id::GameID;
 
 #[derive(Clone)]
 pub(super) struct Filter<'a> {
-    name: &'a str,
-    extensions: &'a [&'a str],
+    pub(super) name: &'a str,
+    pub(super) extensions: &'a [&'a str],
 }
 
 #[rustfmt::skip]
@@ -21,7 +21,7 @@ const IN_GAME_FILTER_WITH_ZIP: Filter<'static> = Filter {
     name: "Wii/NGC rom",
     extensions: &[
         "iso", "gcm", "wia", "rvz", "wbfs", "ciso", "gcz", "tgc", "zip",
-        "ISO", "GCM", "WIA", "RVZ", "WBFS", "CISO", "GZC", "TGC", "ZIP",
+        "ISO", "GCM", "WIA", "RVZ", "WBFS", "CISO", "GCZ", "TGC", "ZIP",
     ]
 };
 
@@ -30,7 +30,7 @@ const IN_GAME_FILTER: Filter<'static> = Filter {
     name: "Wii/NGC rom",
     extensions: &[
         "iso", "gcm", "wia", "rvz", "wbfs", "ciso", "gcz", "tgc",
-        "ISO", "GCM", "WIA", "RVZ", "WBFS", "CISO", "GZC", "TGC",
+        "ISO", "GCM", "WIA", "RVZ", "WBFS", "CISO", "GCZ", "TGC",
     ],
 };
 
