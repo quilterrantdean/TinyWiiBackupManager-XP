@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use anyhow::{Context, Result, bail};
-use std::{fs, io::Cursor, path::Path};
+use std::{fs, io::{Cursor, Read}, path::Path};
 use zip::{ZipArchive, read::{ExtractOptions, SymlinkExtractAction}};
 
 const USER_AGENT: &str = concat!(env!("CARGO_PKG_NAME"), "/", env!("CARGO_PKG_VERSION"));
@@ -15,39 +15,62 @@ pub mod timeout {
     pub const SEND_TO_WII: u64 = 600;
 }
 
-/// Issue a GET while retaining the HTTP status for callers that distinguish
-/// e.g. an absent optional resource from a network or authentication failure.
-pub fn get_response(uri: &str, timeout: u64) -> Result<minreq::Response> {
-    Ok(minreq::get(uri)
+// Keep downloads bounded on 32-bit systems, even if the server omits or lies
+// about Content-Length. Some consumers still hold multiple copies in memory.
+const MAX_RESPONSE_BYTES: u64 = 128 * 1024 * 1024;
+
+pub struct HttpResponse {
+    pub status_code: u16,
+    body: Vec<u8>,
+}
+
+impl HttpResponse {
+    pub fn as_str(&self) -> Result<&str, std::str::Utf8Error> {
+        std::str::from_utf8(&self.body)
+    }
+    pub fn into_bytes(self) -> Vec<u8> { self.body }
+}
+
+fn read_bounded(reader: impl Read, limit: u64) -> Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    reader.take(limit + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > limit {
+        bail!("HTTP response exceeds the {limit}-byte limit");
+    }
+    Ok(bytes)
+}
+
+/// Issue a GET while retaining its status, with a bounded response body.
+pub fn get_response(uri: &str, timeout: u64) -> Result<HttpResponse> {
+    let response = minreq::get(uri)
         .with_header("User-Agent", USER_AGENT)
         .with_timeout(timeout)
-        .send()?)
+        .with_max_redirects(10)
+        .send_lazy()?;
+    let status_code = response.status_code;
+    let body = read_bounded(response, MAX_RESPONSE_BYTES)?;
+    Ok(HttpResponse { status_code, body })
 }
 
 pub fn get_bytes(uri: &str, timeout: u64) -> Result<Vec<u8>> {
     let resp = get_response(uri, timeout)?;
-
     if resp.status_code >= 400 {
         bail!("error downloading {}: {}", uri, resp.status_code);
     }
-
-    let bytes = resp.into_bytes();
-    Ok(bytes)
+    Ok(resp.into_bytes())
 }
 
 pub fn post_bytes(uri: &str, data: &[u8], timeout: u64) -> Result<Vec<u8>> {
-    let resp = minreq::post(uri)
+    let response = minreq::post(uri)
         .with_header("User-Agent", USER_AGENT)
         .with_timeout(timeout)
+        .with_max_redirects(10)
         .with_body(data)
-        .send()?;
-
-    if resp.status_code >= 400 {
-        bail!("error downloading {}: {}", uri, resp.status_code);
+        .send_lazy()?;
+    if response.status_code >= 400 {
+        bail!("error downloading {}: {}", uri, response.status_code);
     }
-
-    let bytes = resp.into_bytes();
-    Ok(bytes)
+    read_bounded(response, MAX_RESPONSE_BYTES)
 }
 
 pub fn get_string(uri: &str, timeout: u64) -> Result<String> {
@@ -107,4 +130,14 @@ pub fn post_then_download_file(uri: &str, data: &[u8], dest: &Path) -> Result<bo
     fs::write(dest, bytes)?;
 
     Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn limits_stream_without_relying_on_headers() {
+        assert_eq!(read_bounded(&b"abc"[..], 3).unwrap(), b"abc");
+        assert!(read_bounded(&b"abcd"[..], 3).is_err());
+    }
 }
