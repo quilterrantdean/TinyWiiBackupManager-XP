@@ -22,7 +22,7 @@ pub fn connect(wii_ip: &str) -> Result<TcpStream> {
 }
 
 fn is_app_main_file(filename: &str) -> bool {
-    filename.ends_with("boot.dol") || filename.ends_with("boot.elf")
+    matches!(filename.rsplit('/').next(), Some("boot.dol" | "boot.elf"))
 }
 
 fn find_app_main_file(
@@ -37,10 +37,17 @@ fn find_app_main_file(
 
 pub fn rebuild_zip<R: Read + Seek>(reader: R) -> Result<(Vec<u8>, Vec<String>)> {
     let mut archive = ZipArchive::new(reader)?;
+    // WiiLoad rebuilds the ZIP in memory. Bound both declared and actual
+    // uncompressed data to avoid exhausting a 32-bit process.
+    const MAX_APP_BYTES: u64 = 128 * 1024 * 1024;
+    if archive.decompressed_size().is_none_or(|size| size > u128::from(MAX_APP_BYTES)) {
+        anyhow::bail!("WiiLoad ZIP exceeds the 128 MiB unpacked size limit");
+    }
+    let mut copied_total = 0u64;
 
     let options = SimpleFileOptions::default()
         .compression_method(CompressionMethod::Deflated)
-        .compression_level(Some(9));
+        .compression_level(Some(6));
 
     let app_main_file = find_app_main_file(&mut archive).context("Failed to find app main file")?;
     let (app_dir, _) = app_main_file
@@ -69,7 +76,12 @@ pub fn rebuild_zip<R: Read + Seek>(reader: R) -> Result<(Vec<u8>, Vec<String>)> 
 
             if f.is_file() {
                 writer.start_file(new_filename, options)?;
-                std::io::copy(&mut f, &mut writer)?;
+                let remaining = MAX_APP_BYTES - copied_total;
+                let copied = std::io::copy(&mut (&mut f).take(remaining + 1), &mut writer)?;
+                if copied > remaining {
+                    anyhow::bail!("WiiLoad ZIP exceeds the 128 MiB unpacked size limit");
+                }
+                copied_total += copied;
             } else if f.is_dir() {
                 writer.add_directory(new_filename, options)?;
             }
@@ -88,6 +100,8 @@ mod tests {
     use super::*;
     #[test]
     fn excludes_sibling_prefix_and_rejects_traversal() {
+        assert!(!is_app_main_file("apps/demo/notboot.dol"));
+        assert!(is_app_main_file("apps/demo/boot.dol"));
         fn archive(entries: &[(&str, &[u8])]) -> Vec<u8> {
             let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
             for (name, bytes) in entries {

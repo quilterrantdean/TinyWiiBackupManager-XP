@@ -106,7 +106,11 @@ impl AppState {
                 self.config = config;
                 self.refresh_games_and_apps_task()
             }
-            Message::GotGames(game_manager) => {
+            Message::GotGames(mut game_manager) => {
+                if let twbm_games::manager::GameManager::Loaded(games) = &mut game_manager {
+                    games.set_show_wii(self.config.contents.show_wii);
+                    games.set_show_ngc(self.config.contents.show_gc);
+                }
                 self.game_manager = game_manager;
                 self.reload_all_covers();
                 self.download_ui_covers_task()
@@ -240,11 +244,11 @@ impl AppState {
             }
             Message::ToggleShowWii(checked) => {
                 self.set_show_wii(checked);
-                Task::none()
+                self.config.update(ConfigMessage::SetShowWii(checked)).map(Message::Config)
             }
             Message::ToggleShowNgc(checked) => {
                 self.set_show_ngc(checked);
-                Task::none()
+                self.config.update(ConfigMessage::SetShowGc(checked)).map(Message::Config)
             }
             Message::PickExportDest(game) => dialogs::init_file_dialog_task().then(move |base| {
                 dialogs::make_pick_export_game_dest_dialog_task(base, game.clone())

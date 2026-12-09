@@ -65,63 +65,23 @@ fn rename_checked(source: impl AsRef<Path>, destination: impl AsRef<Path>) -> Re
     fs::rename(source, destination).with_context(|| format!("Cannot rename {} to {}", source.display(), destination.display()))
 }
 
-fn rename_split_files(
-    disc_path: &Path,
-    meta: &wii_disc_info::Meta,
-    new_disc_path: &Path,
-    games_dir: &Path,
-) -> Result<()> {
-    if meta.format() == wii_disc_info::Format::Wbfs {
-        let wbf1_path = disc_path.with_extension("wbf1");
-        if wbf1_path.exists() {
-            let new_wbf1_path = new_disc_path.with_extension("wbf1");
-            rename_checked(wbf1_path, new_wbf1_path)?;
-        }
-        let wbf2_path = disc_path.with_extension("wbf2");
-        if wbf2_path.exists() {
-            let new_wbf2_path = new_disc_path.with_extension("wbf2");
-            rename_checked(wbf2_path, new_wbf2_path)?;
-        }
-        let wbf3_path = disc_path.with_extension("wbf3");
-        if wbf3_path.exists() {
-            let new_wbf3_path = new_disc_path.with_extension("wbf3");
-            rename_checked(wbf3_path, new_wbf3_path)?;
-        }
-    } else if let Some(filename) = disc_path.file_name().and_then(OsStr::to_str).and_then(|s| {
-        s.strip_suffix(".part0.iso")
-            .or_else(|| s.strip_suffix(".PART0.ISO"))
-    }) {
-        let part1_orig = games_dir.join(format!("{filename}.part1.iso"));
-        let part1_orig_uppercase = games_dir.join(format!("{filename}.PART1.ISO"));
-        let part1_new = new_disc_path
-            .with_extension("")
-            .with_extension("part1")
-            .with_added_extension("iso");
-
-        if part1_orig.exists() {
-            rename_checked(part1_orig, part1_new)?;
-        } else if part1_orig_uppercase.exists() {
-            rename_checked(part1_orig_uppercase, part1_new)?;
-        }
-    }
-
-    Ok(())
-}
-
-// Until split renames can be committed as a transaction, leave every part
-// untouched rather than moving only some parts on error or unusual layouts.
+// Refuse all detected multipart layouts, including gaps and parts beyond 3.
+// Moving any subset can corrupt a game. Explicit part-zero names are also
+// refused because a missing last part cannot be inferred from the directory.
 fn reject_split_game(path: &Path) -> Result<()> {
     let Some(name) = path.file_name().and_then(OsStr::to_str) else { return Ok(()); };
-    let patterns = [
-        (".part0.iso", ".part1.iso"), (".PART0.ISO", ".PART1.ISO"),
-        (".wbfs", ".wbf1"), (".WBFS", ".WBF1"),
-        (".iso", ".iso.1"), (".ISO", ".ISO.1"),
-    ];
-    for (suffix, next) in patterns {
-        if let Some(base) = name.strip_suffix(suffix) {
-            if path.with_file_name(format!("{base}{next}")).exists() {
-                bail!("Cannot normalize split game safely; move all parts manually: {}", path.display());
-            }
+    let name = name.to_ascii_lowercase();
+    if name.ends_with(".part0.iso") {
+        bail!("Cannot normalize a split game safely: {}", path.display());
+    }
+    let pattern = name.strip_suffix(".wbfs").map(|base| format!("{base}.wbf"))
+        .or_else(|| name.strip_suffix(".iso").map(|_| format!("{name}.")));
+    let Some(prefix) = pattern else { return Ok(()); };
+    let parent = path.parent().unwrap_or(Path::new("."));
+    for entry in fs::read_dir(parent)? {
+        let name = entry?.file_name().to_string_lossy().to_ascii_lowercase();
+        if name.strip_prefix(prefix.as_str()).and_then(|n| n.parse::<u64>().ok()).is_some_and(|n| n > 0) {
+            bail!("Cannot normalize a split game safely: {}", path.display());
         }
     }
     Ok(())
@@ -141,8 +101,6 @@ fn adopt_orphaned_discs(games_dir: &Path) -> Result<()> {
         fs::create_dir_all(&new_disc_parent)?;
         rename_checked(&path, &new_path)?;
 
-        // handle split files
-        rename_split_files(&path, &meta, &new_path, games_dir)?;
     }
 
     Ok(())
@@ -167,8 +125,6 @@ fn readopt_parented_discs(games_dir: &Path) -> Result<()> {
                 let new_disc_path = path.join(&new_disc_filename);
                 rename_checked(disc_path, &new_disc_path)?;
 
-                // rename eventual split files
-                rename_split_files(disc_path, meta, &new_disc_path, &path)?;
             }
             [(disc0_path, _), (disc1_path, _)] => {
                 let stem0 = disc0_path.file_stem().unwrap_or_default().to_string_lossy();
@@ -250,4 +206,15 @@ mod tests {
         rename_checked(&file, &file).unwrap();
         assert_eq!(fs::read(file).unwrap(), b"data");
     }
+    #[test]
+    fn rejects_later_or_missing_split_parts() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = dir.path().join("test.wbfs");
+        fs::write(&first, b"a").unwrap();
+        assert!(reject_split_game(&first).is_ok());
+        fs::write(dir.path().join("test.wbf4"), b"b").unwrap();
+        assert!(reject_split_game(&first).is_err());
+        assert!(reject_split_game(&dir.path().join("test.part0.iso")).is_err());
+    }
+
 }
