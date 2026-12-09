@@ -6,6 +6,11 @@
 > **:window: Windows installation:**\
 > Most users should download `TinyWiiBackupManager-vX.X.X-windows-x64.exe`
 
+> [!WARNING]
+> **Windows XP x86 (experimental):** the `windows-xp-x86` build targets a
+> Pentium 4 Prescott or newer with SSE3. It has not yet been validated on XP;
+> online features may fail because XP system TLS lacks modern protocol support.
+
 > [!TIP]
 > **:penguin: Linux installation:**\
 > Most users should download `TinyWiiBackupManager-vX.X.X-linux-x86_64.AppImage`\
