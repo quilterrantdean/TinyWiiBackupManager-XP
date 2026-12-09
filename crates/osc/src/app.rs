@@ -59,7 +59,11 @@ pub struct OscApp {
 }
 
 fn valid_slug(slug: &str) -> bool {
-    !slug.is_empty()
+    let base = slug.split('.').next().unwrap_or("").to_ascii_uppercase();
+    let reserved = matches!(base.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || (base.len() == 4 && (base.starts_with("COM") || base.starts_with("LPT"))
+            && matches!(base.as_bytes()[3], b'1'..=b'9'));
+    !reserved && !slug.is_empty()
         && slug != "."
         && slug != ".."
         && !slug.ends_with('.')
@@ -170,7 +174,7 @@ mod tests {
     #[test]
     fn slug_cannot_escape_icon_directory() {
         assert!(valid_slug("usb-loader_gx.1"));
-        for invalid in ["", ".", "..", "../outside", "a\\b", "C:foo", "name."] {
+        for invalid in ["", ".", "..", "../outside", "a\\b", "C:foo", "name.", "CON", "Lpt1.txt"] {
             assert!(!valid_slug(invalid), "{invalid}");
         }
     }

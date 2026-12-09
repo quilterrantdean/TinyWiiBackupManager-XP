@@ -18,6 +18,24 @@ const NEW_DRIVE_TEXT: &str = "New drive detected (or a breaking TWBM update has 
 
 impl AppState {
     pub fn update(&mut self, message: Message) -> Task<Message> {
+        // Serialize operations that can read or modify the selected drive. This
+        // also closes the interval before the first progress callback arrives.
+        let starts_operation = matches!(&message,
+            Message::TriggerImport | Message::ConvertGame(..) | Message::ExportGame(..)
+            | Message::Scrub(..) | Message::CalcGameSha1(..) | Message::DeleteDir(..)
+            | Message::ImportHomebrewApps(..) | Message::InstallOscApp(..)
+            | Message::RunTool(..) | Message::MountPointPicked(..));
+        if starts_operation && self.long_operations.is_any_running() {
+            self.notifications.push(Notification::warning("Wait for the current operation to finish first"));
+            return Task::none();
+        }
+        if let Message::MountPointPicked(path) = &message
+            && !self.import_queue.is_empty()
+            && self.config.contents.mount_point.as_ref() != Some(path)
+        {
+            self.notifications.push(Notification::warning("Clear the import queue before changing drives"));
+            return Task::none();
+        }
         match message {
             Message::Config(message) => {
                 match &message {
@@ -35,6 +53,10 @@ impl AppState {
             Message::LongOperations(message) => {
                 match &message {
                     LongOperationsMessage::TriggerContinue => {
+                        if self.long_operations.is_any_running() {
+                            self.notifications.push(Notification::warning("Import queue paused; start it again when the current operation finishes"));
+                            return Task::none();
+                        }
                         return Task::batch([
                             self.trigger_import_task(),
                             self.get_games_task(),
@@ -124,20 +146,24 @@ impl AppState {
                 self.current_modal = None;
                 Task::none()
             }
-            Message::GotDiscInfo(meta) => {
-                self.set_disc_info(meta);
+            Message::GotDiscInfo(game, meta) => {
+                self.set_disc_info(&game, meta);
                 Task::none()
             }
-            Message::GotUpdatePartitionCheckResult(has_update_partition) => {
-                self.set_scrubbable(has_update_partition);
+            Message::GotUpdatePartitionCheckResult(game, has_update_partition) => {
+                self.set_scrubbable(&game, has_update_partition);
                 Task::none()
             }
             Message::AskDeleteDir(path) => {
                 self.current_modal = Some(Modal::DeleteDir(path));
                 Task::none()
             }
-            Message::DeleteDir(path) => self.delete_dir_task(path),
+            Message::DeleteDir(path) => {
+                self.long_operations.maintenance = Status::Progress("Deleting directory".into());
+                self.delete_dir_task(path)
+            }
             Message::DirDeleted(res) => {
+                self.long_operations.maintenance = Status::Idle;
                 if let Err(e) = res {
                     self.notifications.push(Notification::error(e));
                 }
@@ -147,15 +173,27 @@ impl AppState {
             Message::PickHomebrewApps => {
                 dialogs::init_file_dialog_task().then(dialogs::make_pick_homebrew_apps_dialog_task)
             }
-            Message::ImportHomebrewApps(paths) => self.import_homebrew_apps_task(paths),
-            Message::HomebrewAppsImported(n) if n > 0 => {
-                self.notifications.push(Notification::success(format!(
-                    "{n} Homebrew app(s) successfully imported"
-                )));
-
-                Task::batch([self.get_homebrew_apps_task(), self.get_drive_info_task()])
+            Message::ImportHomebrewApps(paths) => {
+                if paths.is_empty() || self.config.contents.mount_point.is_none() {
+                    return Task::none();
+                }
+                self.long_operations.maintenance = Status::Progress("Importing homebrew".into());
+                self.import_homebrew_apps_task(paths)
             }
-            Message::HomebrewAppsImported(_) => Task::none(),
+            Message::HomebrewAppsImported(result) => {
+                self.long_operations.maintenance = Status::Idle;
+                match result {
+                    Ok(n) if n > 0 => {
+                        self.notifications.push(Notification::success(format!("{n} Homebrew app(s) successfully imported")));
+                        Task::batch([self.get_homebrew_apps_task(), self.get_drive_info_task()])
+                    }
+                    Ok(_) => Task::none(),
+                    Err(e) => {
+                        self.notifications.push(Notification::error(e));
+                        Task::batch([self.get_homebrew_apps_task(), self.get_drive_info_task()])
+                    }
+                }
+            }
             Message::CalcGameSha1(game) => self.calc_game_sha1_task(game),
             Message::PickGames => self.pick_games_task(),
             Message::PickGamesRecursively => self.pick_games_recursively_task(),
@@ -212,7 +250,15 @@ impl AppState {
                 dialogs::make_pick_export_game_dest_dialog_task(base, game.clone())
             }),
             Message::ExportGame(game, out_path) => self.export_game_task(game, out_path),
-            Message::RunTool(tool) => self.run_tool_task(tool),
+            Message::RunTool(tool) => {
+                self.long_operations.maintenance = Status::Progress(format!("Running {}", tool.label()));
+                self.run_tool_task(tool)
+            }
+            Message::ToolFinished(notification) => {
+                self.long_operations.maintenance = Status::Idle;
+                self.notifications.push(notification);
+                self.refresh_games_and_apps_task()
+            }
             Message::PickFileToSendViaWiiload => dialogs::init_file_dialog_task()
                 .then(dialogs::make_pick_file_to_wiiload_dialog_task),
             Message::SendViaWiiload(path) => Task::batch([
@@ -236,8 +282,13 @@ impl AppState {
                 self.search_osc_apps(&search_term);
                 Task::none()
             }
-            Message::InstallOscApp(app) => self.install_osc_app_task(app),
+            Message::InstallOscApp(app) => {
+                if self.config.contents.mount_point.is_none() { return Task::none(); }
+                self.long_operations.maintenance = Status::Progress("Installing homebrew".into());
+                self.install_osc_app_task(app)
+            }
             Message::OscAppInstalled(res) => {
+                self.long_operations.maintenance = Status::Idle;
                 let notification = match res {
                     Ok(app_name) => Notification::success(format!("Installed {app_name}")),
                     Err(err) => Notification::error(err),
@@ -252,6 +303,7 @@ impl AppState {
                 dialogs::init_file_dialog_task().then(dialogs::make_pick_in_out_dialogs_task)
             }
             Message::ConvertGame(disc_path, out_path) => {
+                self.long_operations.convert = Status::Progress("Starting conversion".into());
                 let (tx, rx) = bounded(1);
 
                 let _ = std::thread::spawn(move || {
@@ -285,6 +337,7 @@ impl AppState {
             }
             Message::Scrub(game) => {
                 self.current_modal = None;
+                self.long_operations.scrub = Status::Progress("Starting scrub".into());
                 let config = self.config.contents.clone();
                 let has_4gib_filesize_limit = self.drive.has_4gib_filesize_limit();
 

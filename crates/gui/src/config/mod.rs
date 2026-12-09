@@ -3,9 +3,9 @@
 
 use crate::config::message::ConfigMessage;
 use anyhow::Result;
-use iced::{Task, futures::TryFutureExt};
+use iced::Task;
 use smol::fs;
-use std::path::{Path, PathBuf};
+use std::{io::Write, path::{Path, PathBuf}};
 use twbm_common::config_contents::{
     ConfigContents, PreferredLanguage, SortBy, ThemePreference, TxtCodesSource, ViewAs,
 };
@@ -48,19 +48,27 @@ impl Config {
         Self { path, contents }
     }
 
-    async fn write_inner(&self) -> Result<()> {
-        let contents = serde_json::to_string_pretty(&self.contents)?;
-        fs::write(&self.path, contents).await?;
-        Ok(())
+    fn write_inner(&self) -> Result<()> {
+        let contents = serde_json::to_vec_pretty(&self.contents)?;
+        let temporary = self.path.with_extension("json.tmp");
+        let result = (|| {
+            let mut file = std::fs::File::create(&temporary)?;
+            file.write_all(&contents)?;
+            file.sync_all()?;
+            drop(file);
+            std::fs::rename(&temporary, &self.path)?;
+            Ok(())
+        })();
+        if result.is_err() {
+            let _ = std::fs::remove_file(&temporary);
+        }
+        result
     }
 
+    // Updates run in UI message order. Parallel asynchronous writes could let
+    // an older snapshot overwrite a newer setting or truncate the config.
     fn write(&self) -> Task<ConfigMessage> {
-        let config = self.clone();
-
-        Task::perform(
-            async move { config.write_inner().await }.map_err(|e| e.to_string()),
-            ConfigMessage::Written,
-        )
+        Task::done(ConfigMessage::Written(self.write_inner().map_err(|e| e.to_string())))
     }
 
     pub fn set_mount_point(&mut self, path: PathBuf) -> Task<ConfigMessage> {

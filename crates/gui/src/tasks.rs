@@ -120,19 +120,19 @@ impl AppState {
     }
 
     pub fn get_disc_info_task(&self, game: Game) -> Task<Message> {
-        Task::perform(unblock(move || game.get_disc_info()), |res| match res {
-            Ok(meta) => Message::GotDiscInfo(meta),
+        let selected = game.clone();
+        Task::perform(unblock(move || game.get_disc_info()), move |res| match res {
+            Ok(meta) => Message::GotDiscInfo(selected, meta),
             Err(e) => Message::Notify(Notification::error(e.to_string())),
         })
     }
 
     pub fn check_if_has_update_partition_task(&mut self, game: Game) -> Task<Message> {
+        let selected = game.clone();
         Task::perform(
             smol::unblock(move || has_update_partition(&game)),
-            |res: Result<bool>| match res {
-                Ok(has_update_partition) => {
-                    Message::GotUpdatePartitionCheckResult(has_update_partition)
-                }
+            move |res: Result<bool>| match res {
+                Ok(found) => Message::GotUpdatePartitionCheckResult(selected, found),
                 Err(e) => Message::Notify(Notification::error(e.to_string())),
             },
         )
@@ -156,10 +156,7 @@ impl AppState {
 
         Task::perform(
             unblock(move || twbm_homebrew::import(&mount_point, &paths, remove_sources)),
-            |res| match res {
-                Ok(n) => Message::HomebrewAppsImported(n),
-                Err(e) => Message::Notify(e.into()),
-            },
+            |res| Message::HomebrewAppsImported(res.map_err(|e| format!("{e:#}"))),
         )
     }
 
@@ -209,7 +206,7 @@ impl AppState {
         )));
 
         Task::perform(unblock(move || tool.run(ctx)), |res| {
-            Message::Notify(res.into())
+            Message::ToolFinished(res.into())
         })
     }
 

@@ -18,7 +18,7 @@ pub fn confirm_scrub(game: &Game) -> Element<'_, Message> {
     my_card(
         column![
             container(text!(
-                "Are you sure you want to remove the update partition from {}?\nThis action cannot be undone.",
+                "Are you sure you want to remove the update partition from {}?\nThe original directory is retained as a backup; verify the result before removing it.",
                 game.title()
             ))
             .padding(10),

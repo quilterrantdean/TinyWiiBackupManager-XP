@@ -20,6 +20,7 @@ pub struct LongOperations {
     pub export: Status,
     pub scrub: Status,
     pub hash: Status,
+    pub maintenance: Status,
 }
 
 impl LongOperations {
@@ -34,6 +35,7 @@ impl LongOperations {
             &self.export,
             &self.scrub,
             &self.hash,
+            &self.maintenance,
         ]
         .into_iter()
     }
