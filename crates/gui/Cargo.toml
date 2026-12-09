@@ -43,10 +43,10 @@ dist-macos = [
   "wgpu",
   "runtime-smol",
 ]
-# Windows XP (32-bit): software rendering, system TLS.
+# Windows XP (32-bit): software rendering and TLS with embedded public roots.
 dist-windows-xp = [
   "iced/tokio",
-  "twbm-http/native-tls",
+  "twbm-http/embedded-roots-tls",
   "twbm-games/static-nod",
   "check-for-updates",
 ]
