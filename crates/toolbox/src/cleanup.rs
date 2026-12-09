@@ -108,10 +108,30 @@ fn rename_split_files(
     Ok(())
 }
 
+// Until split renames can be committed as a transaction, leave every part
+// untouched rather than moving only some parts on error or unusual layouts.
+fn reject_split_game(path: &Path) -> Result<()> {
+    let Some(name) = path.file_name().and_then(OsStr::to_str) else { return Ok(()); };
+    let patterns = [
+        (".part0.iso", ".part1.iso"), (".PART0.ISO", ".PART1.ISO"),
+        (".wbfs", ".wbf1"), (".WBFS", ".WBF1"),
+        (".iso", ".iso.1"), (".ISO", ".ISO.1"),
+    ];
+    for (suffix, next) in patterns {
+        if let Some(base) = name.strip_suffix(suffix) {
+            if path.with_file_name(format!("{base}{next}")).exists() {
+                bail!("Cannot normalize split game safely; move all parts manually: {}", path.display());
+            }
+        }
+    }
+    Ok(())
+}
+
 fn adopt_orphaned_discs(games_dir: &Path) -> Result<()> {
     let entries = scan_dir_for_discs(games_dir)?;
 
     for (path, meta) in entries {
+        reject_split_game(&path)?;
         let new_parent_name = make_game_dir_name(meta.game_id().as_str(), meta.game_title());
         let new_disc_filename = make_disc_filename(&path, &meta);
 
@@ -136,6 +156,9 @@ fn readopt_parented_discs(games_dir: &Path) -> Result<()> {
     for dir in all_dirs {
         let path = dir.path();
         let discs = scan_dir_for_discs(&path)?;
+        for (disc_path, _) in &discs {
+            reject_split_game(disc_path)?;
+        }
 
         match &discs[..] {
             [(disc_path, meta)] => {

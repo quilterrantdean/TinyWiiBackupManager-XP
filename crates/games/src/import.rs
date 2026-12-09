@@ -12,7 +12,7 @@ use nod::{
     write::{DiscWriter, FormatOptions, ProcessOptions, ScrubLevel},
 };
 use split_read::{SharedSplitFileReader, SplitFileReader};
-use split_write::SplitWriter;
+use crate::safe_split_writer::SafeSplitWriter;
 use std::{
     ffi::OsStr,
     fs::{self, File},
@@ -38,8 +38,16 @@ fn get_disc_files(path: &Path) -> Result<Vec<File>> {
         let mut zip = ZipArchive::new(&mut f)?;
         let mut entry = zip.by_index(0)?;
 
+        // Wii dual-layer discs fit below 16 GiB; bound temporary disk use.
+        const MAX_DISC_BYTES: u64 = 16 * 1024 * 1024 * 1024;
+        if entry.size() > MAX_DISC_BYTES {
+            anyhow::bail!("ZIP disc entry exceeds the 16 GiB limit");
+        }
         let mut tmp = tempfile()?;
-        io::copy(&mut entry, &mut tmp)?;
+        let copied = io::copy(&mut std::io::Read::take(&mut entry, MAX_DISC_BYTES + 1), &mut tmp)?;
+        if copied > MAX_DISC_BYTES {
+            anyhow::bail!("ZIP disc entry exceeds the 16 GiB limit");
+        }
 
         Ok(vec![tmp])
     } else {
@@ -64,6 +72,12 @@ pub fn import_game(
     send_progress(format!("›  Opening {filename}"));
 
     let disc_files = get_disc_files(entry.path())?;
+
+    // Removing only the first part would corrupt the source set. Preserve all
+    // parts until full-set deletion can be made safe and explicit.
+    if config.remove_sources_games && disc_files.len() > 1 {
+        anyhow::bail!("Cannot remove a multipart source safely; disable source removal and retry");
+    }
 
     let must_split = entry.meta().is_wii() && (config.always_split || has_4gib_filesize_limit);
     let split_size = must_split.then_some(SPLIT_SIZE);
@@ -95,9 +109,17 @@ pub fn import_game(
         config.gc_output_format.as_str()
     };
 
+    let allowed = if entry.meta().is_wii() {
+        matches!(out_format_str, "wbfs" | "iso")
+    } else {
+        matches!(out_format_str, "iso" | "ciso")
+    };
+    if !allowed {
+        anyhow::bail!("Invalid output format for this console: {out_format_str}");
+    }
     let out_format = Format::from_ext(out_format_str).context("Invalid output format")?;
 
-    let mut out_writer = SplitWriter::create(
+    let mut out_writer = SafeSplitWriter::create(
         &game_dir,
         |part| {
             get_filename(
@@ -198,9 +220,8 @@ pub fn import_game(
             .into_inner()
             .map_err(|_| anyhow!("Failed to flush BufWriter"))?;
 
-        if !finalization.header.is_empty() {
-            out_writer.finalize(Some(&finalization.header))?;
-        }
+        let header = (!finalization.header.is_empty()).then_some(finalization.header.as_slice());
+        out_writer.finalize(header)?;
     }
 
     if config.remove_sources_games {

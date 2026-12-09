@@ -3,7 +3,7 @@
 
 use anyhow::{Context, Result, bail};
 use std::{fs, io::Cursor, path::Path};
-use zip::ZipArchive;
+use zip::{ZipArchive, read::{ExtractOptions, SymlinkExtractAction}};
 
 const USER_AGENT: &str = concat!(env!("CARGO_PKG_NAME"), "/", env!("CARGO_PKG_VERSION"));
 
@@ -75,10 +75,9 @@ pub fn download_file(uri: &str, dest: &Path) -> Result<bool> {
 }
 
 pub fn download_file_with_fallback(uri: &str, dest: &Path, fallback: &str) -> Result<bool> {
-    if download_file(uri, dest).is_err() {
-        download_file(fallback, dest)
-    } else {
-        Ok(true)
+    match download_file(uri, dest) {
+        Ok(downloaded) => Ok(downloaded),
+        Err(_) => download_file(fallback, dest),
     }
 }
 
@@ -87,7 +86,10 @@ pub fn download_and_extract_zip(uri: &str, dest: &Path) -> Result<()> {
     let cursor = Cursor::new(bytes);
     let mut archive = ZipArchive::new(cursor)?;
     fs::create_dir_all(dest)?;
-    archive.extract(dest)?;
+    archive.extract_with_options(dest, ExtractOptions::default()
+        .with_size_limit(2 * 1024 * 1024 * 1024)
+        .symlink_action(SymlinkExtractAction::NoExtract)
+        .enforce_header_consistency(true))?;
 
     Ok(())
 }

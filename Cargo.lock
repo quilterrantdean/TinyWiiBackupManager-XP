@@ -3825,12 +3825,6 @@ name = "split-read"
 version = "6.2.0"
 
 [[package]]
-name = "split-write"
-version = "0.4.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b262cf3699787ab624aba36f76d009dd747de52ea6742d1f671b93df39451e79"
-
-[[package]]
 name = "static_assertions"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4145,7 +4139,6 @@ dependencies = [
  "same-file",
  "size",
  "split-read",
- "split-write",
  "tempfile",
  "twbm-common",
  "twbm-idmap",

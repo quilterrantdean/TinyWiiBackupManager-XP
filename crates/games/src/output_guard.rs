@@ -29,7 +29,8 @@ pub fn ensure_distinct(inputs: &[File], output: &Path) -> Result<()> {
 pub fn ensure_distinct_from_directory(inputs: &[File], directory: &Path) -> Result<()> {
     for entry in std::fs::read_dir(directory).context("Cannot inspect import directory")? {
         let entry = entry?;
-        if entry.file_type()?.is_file() {
+        // Follow symlinks as well: a destination symlink can identify an input.
+        if !entry.file_type()?.is_dir() {
             ensure_distinct(inputs, &entry.path())?;
         }
     }

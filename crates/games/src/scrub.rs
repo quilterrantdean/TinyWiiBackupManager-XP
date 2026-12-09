@@ -5,7 +5,7 @@ use nod::{
     write::{DiscWriter, FormatOptions, ProcessOptions, ScrubLevel},
 };
 use split_read::SharedSplitFileReader;
-use split_write::SplitWriter;
+use crate::safe_split_writer::SafeSplitWriter;
 use std::{
     ffi::OsStr,
     fs,
@@ -68,7 +68,7 @@ pub fn scrub_game(
 
         let disc_writer = DiscWriter::new(disc_reader, &format_opts)?;
 
-        let out_writer = SplitWriter::create(
+        let out_writer = SafeSplitWriter::create(
             &tmp_game_dir,
             |part| get_filename(game.id(), true, part, 0, "wbfs", "iso", must_split),
             split_size,
@@ -99,9 +99,8 @@ pub fn scrub_game(
             .into_inner()
             .map_err(|_| anyhow!("Failed to flush BufWriter"))?;
 
-        if !finalization.header.is_empty() {
-            out_writer.finalize(Some(&finalization.header))?;
-        }
+        let header = (!finalization.header.is_empty()).then_some(finalization.header.as_slice());
+        out_writer.finalize(header)?;
     }
 
     let backup = replace_game_dir(game.path(), &tmp_game_dir)?;

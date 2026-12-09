@@ -14,6 +14,7 @@ pub mod import_entry;
 pub mod manager;
 mod multi_disc;
 mod output_guard;
+mod safe_split_writer;
 pub mod scrub;
 
 pub trait FromExt: Sized {

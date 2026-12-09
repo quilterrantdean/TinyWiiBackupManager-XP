@@ -33,7 +33,7 @@ pub fn convert_game(
 
     let format_opts = FormatOptions::new(format);
 
-    crate::output_guard::ensure_distinct(&[File::open(disc_path)?], out_path)?;
+    crate::output_guard::ensure_distinct(&crate::multi_disc::open_multi_disc_files(disc_path)?, out_path)?;
     let disc_reader = DiscReader::new(
         disc_path,
         &DiscOptions {

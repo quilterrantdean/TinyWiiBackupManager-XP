@@ -6,7 +6,7 @@ use std::{
     fs::{self, File},
     path::{Path, PathBuf},
 };
-use zip::ZipArchive;
+use zip::{ZipArchive, read::{ExtractOptions, SymlinkExtractAction}};
 
 pub mod app;
 pub mod manager;
@@ -16,7 +16,10 @@ pub fn import(root_path: &Path, paths: &[PathBuf], remove_sources: bool) -> Resu
     for path in paths {
         let mut file = File::open(path)?;
         let mut zip = ZipArchive::new(&mut file)?;
-        zip.extract(root_path)?;
+        zip.extract_with_options(root_path, ExtractOptions::default()
+            .with_size_limit(2 * 1024 * 1024 * 1024)
+            .symlink_action(SymlinkExtractAction::NoExtract)
+            .enforce_header_consistency(true))?;
 
         if remove_sources {
             fs::remove_file(path)?;
