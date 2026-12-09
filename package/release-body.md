@@ -9,7 +9,7 @@
 > [!WARNING]
 > **Windows XP x86 (experimental):** the `windows-xp-x86` build targets a
 > Pentium 4 Prescott or newer with SSE3. It has not yet been validated on XP;
-> online features may fail because XP system TLS lacks modern protocol support.
+> online features require testing on XP and a correctly set system clock.
 
 > [!TIP]
 > **:penguin: Linux installation:**\

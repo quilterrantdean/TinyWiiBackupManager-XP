@@ -62,8 +62,8 @@ The resulting executable and its PE import report are workflow artifacts. Tagged
 releases also include the experimental `windows-xp-x86` executable.
 This build is experimental: successful linking is not proof of compatibility;
 imports and actual startup and functionality on Windows XP must be tested before
-publishing it as a supported release. XP's system TLS may not negotiate with
-modern servers, so downloads and update checks can fail.
+publishing it as a supported release. The XP build uses bundled Rustls and public root certificates; online features
+still require a correct system clock and validation on XP.
 
 The workflow checks for a subset of known post-XP imports and fails if they
 remain. This check is not exhaustive, and a passing build does not establish

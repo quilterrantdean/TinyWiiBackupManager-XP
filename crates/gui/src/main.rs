@@ -63,6 +63,20 @@ fn is_gpu_valid() -> bool {
 }
 
 pub fn main() -> iced::Result {
+    // Explicit diagnostic for the XP release: exercise the exact TLS backend
+    // and catalogue endpoint without starting the graphical application.
+    #[cfg(all(target_os = "windows", feature = "dist-windows-xp"))]
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--xp-tls-self-test")) {
+        let result = twbm_http::get_bytes("https://hbb1.oscwii.org/api/v4/contents", 30)
+            .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).map_err(Into::into));
+        match result {
+            Ok(_) => std::process::exit(0),
+            Err(error) => {
+                eprintln!("Open Shop Channel TLS test failed: {error:#}");
+                std::process::exit(1);
+            }
+        }
+    }
     let data_dir = get_data_dir().expect("Unable to get data directory").leak();
 
     if !is_gpu_valid() {

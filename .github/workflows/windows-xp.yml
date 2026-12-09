@@ -60,6 +60,16 @@ jobs:
           CFLAGS_i686_win7_windows_msvc: '/clang:-O3 /clang:-march=prescott /clang:-fuse-ld=lld-link'
           CXXFLAGS_i686_win7_windows_msvc: '/clang:-O3 /clang:-march=prescott /clang:-fuse-ld=lld-link'
         run: cargo --config .cargo/dist.toml --config 'target.i686-win7-windows-msvc.linker="link.exe"' build -Z build-std=std,panic_abort --locked --release --target i686-win7-windows-msvc --no-default-features --features dist-windows-xp
+      - name: Smoke test OSC HTTPS on the Windows runner
+        continue-on-error: true # The public service can be temporarily unavailable.
+        shell: pwsh
+        run: |
+          $exe = 'target/i686-win7-windows-msvc/release/TinyWiiBackupManager.exe'
+          $process = Start-Process -FilePath $exe -ArgumentList '--xp-tls-self-test' -Wait -PassThru -RedirectStandardError tls-smoke-error.txt
+          if ($process.ExitCode -ne 0) {
+            Get-Content tls-smoke-error.txt
+            throw "OSC HTTPS smoke test failed with exit code $($process.ExitCode)"
+          }
       - name: Inspect executable
         shell: pwsh
         run: |
