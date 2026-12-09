@@ -74,7 +74,14 @@ async fn pick_folder(base: AsyncFileDialog, title: &'static str) -> Option<PathB
 
 #[cfg(all(target_os = "windows", feature = "dist-windows-xp"))]
 async fn pick_folder(_base: AsyncFileDialog, title: &'static str) -> Option<PathBuf> {
-    unblock(move || super::xp_folder_dialog::pick_folder(title)).await
+    // Use a fresh thread so COM can be initialized as an STA even if other
+    // blocking jobs have initialized their worker threads as MTA.
+    let (sender, receiver) = smol::channel::bounded(1);
+    std::thread::spawn(move || {
+        let result = super::xp_folder_dialog::pick_folder(title);
+        let _ = sender.send_blocking(result);
+    });
+    receiver.recv().await.ok().flatten()
 }
 
 async fn pick_file(
