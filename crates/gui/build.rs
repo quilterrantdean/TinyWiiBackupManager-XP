@@ -101,8 +101,7 @@ fn main() {
             _ => unreachable!(),
         };
 
-        let version = if cfg!(feature = "dist-windows-xp") { "5.1.2600.0" } else { "6.1.7600.0" };
-        let lib_path = yy_thunks_dir.join("Lib").join(version).join(arch);
+        let lib_path = yy_thunks_dir.join("Lib").join("6.1.7600.0").join(arch);
         assert!(lib_path.exists());
 
         println!("cargo:rustc-link-arg=/LIBPATH:{}", lib_path.display());
@@ -110,12 +109,7 @@ fn main() {
         println!("cargo:rustc-link-arg=/DELAYLOAD:api-ms-win-core-winrt-string-l1-1-0.dll");
         println!("cargo:rustc-link-lib=delayimp");
         println!("cargo:rustc-link-lib=ole32");
-        if cfg!(feature = "dist-windows-xp") {
-            assert_eq!(target_arch, "x86", "Windows XP build requires x86");
-            println!("cargo:rustc-link-arg=/SUBSYSTEM:WINDOWS,5.1");
-        } else {
-            println!("cargo:rustc-link-arg=/SUBSYSTEM:WINDOWS,6.1");
-        }
+        println!("cargo:rustc-link-arg=/SUBSYSTEM:WINDOWS,6.1");
     }
 
     // Generate Windows resources

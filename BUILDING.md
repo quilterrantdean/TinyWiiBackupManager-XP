@@ -58,7 +58,8 @@ The distributable artifact will be in `./dist`
 The `Windows XP x86` Actions workflow cross-compiles on an x64 Windows runner
 with the i686 MSVC target, LLVM, the MSVC linker, VC-LTL and YY-Thunks. It targets the
 Pentium 4 Prescott and uses tiny-skia software rendering rather than wgpu.
-The resulting executable and its PE import report are workflow artifacts.
+The resulting executable and its PE import report are workflow artifacts. Tagged
+releases also include the experimental `windows-xp-x86` executable.
 This build is experimental: successful linking is not proof of compatibility;
 imports and actual startup and functionality on Windows XP must be tested before
 publishing it as a supported release. XP's system TLS may not negotiate with
