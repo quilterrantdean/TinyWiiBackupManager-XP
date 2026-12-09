@@ -122,6 +122,7 @@ wgpu = { version = "27.0", default-features = false, features = [
 ], optional = true }
 
 [build-dependencies]
+aws-lc-rs = "1"
 winresource = "0.1"
 minreq = { version = "3", features = ["https-rustls"] }
 sevenz-rust2 = { version = "0.25", default-features = false, features = [

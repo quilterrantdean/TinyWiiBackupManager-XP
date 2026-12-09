@@ -5,6 +5,16 @@ use std::{env, fs, path::PathBuf};
 use winresource::WindowsResource;
 use zip::ZipArchive;
 
+// The XP CRT and thunk assets are executable build inputs, not just data.
+// Pin their SHA-256 to the release assets inspected during the XP review.
+fn verify_sha256(data: &[u8], expected: &str) {
+    use std::fmt::Write as _;
+    let digest = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, data);
+    let mut actual = String::with_capacity(64);
+    for byte in digest.as_ref() { write!(&mut actual, "{byte:02x}").unwrap(); }
+    assert_eq!(actual, expected, "Downloaded Windows build asset SHA-256 mismatch");
+}
+
 fn main() {
     let out_dir = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     let target_os = env::var("CARGO_CFG_TARGET_OS").unwrap();
@@ -26,6 +36,7 @@ fn main() {
             .unwrap();
             assert_eq!(resp.status_code, 200);
 
+            verify_sha256(resp.as_bytes(), "7a18799ed3aa84a225610a5447a56bc534c5c98ccb8dec05caba0e3f633431ad");
             fs::create_dir_all(&vc_ltl5_dir).unwrap();
             let mut cursor = std::io::Cursor::new(resp.as_bytes());
             sevenz_rust2::decompress(&mut cursor, &vc_ltl5_dir).unwrap();
@@ -60,6 +71,7 @@ fn main() {
             let resp = minreq::get("https://github.com/Chuyu-Team/YY-Thunks/releases/download/v1.2.4-Beta.1/YY-Thunks-Objs.zip")
                 .with_timeout(120).send().unwrap();
             assert_eq!(resp.status_code, 200);
+            verify_sha256(resp.as_bytes(), "93ba9f2c01d96ade3d84935c48a4e95aa4847ca5be2cf6ffdca75284d4c7c682");
             fs::create_dir_all(&dir).unwrap();
             ZipArchive::new(std::io::Cursor::new(resp.as_bytes()))
                 .unwrap().extract(&dir).unwrap();
