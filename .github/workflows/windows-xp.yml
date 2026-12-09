@@ -59,7 +59,15 @@ jobs:
           RUSTFLAGS: '-C target-cpu=prescott -C target-feature=+crt-static'
           CFLAGS_i686_win7_windows_msvc: '/clang:-O3 /clang:-march=prescott /clang:-fuse-ld=lld-link'
           CXXFLAGS_i686_win7_windows_msvc: '/clang:-O3 /clang:-march=prescott /clang:-fuse-ld=lld-link'
-        run: cargo --config .cargo/dist.toml --config 'target.i686-win7-windows-msvc.linker="link.exe"' build -Z build-std=std,panic_abort --locked --release --target i686-win7-windows-msvc --no-default-features --features dist-windows-xp
+        run: |
+          $ErrorActionPreference = 'Continue'
+          cargo --config .cargo/dist.toml --config 'target.i686-win7-windows-msvc.linker="link.exe"' build -Z build-std=std,panic_abort --locked --release --target i686-win7-windows-msvc --no-default-features --features dist-windows-xp 2>&1 | Tee-Object -FilePath build-xp.log
+          $code = $LASTEXITCODE
+          if ($code -ne 0) {
+            $message = ((Get-Content build-xp.log -Tail 100) -join "`n").Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A')
+            Write-Output "::error::$message"
+            exit $code
+          }
       - name: Smoke test OSC HTTPS on the Windows runner
         continue-on-error: true # The public service can be temporarily unavailable.
         shell: pwsh
