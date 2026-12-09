@@ -13,8 +13,9 @@ OriginalFilename = "TinyWiiBackupManager.exe"
 LegalCopyright = "Copyright © 2026 Manuel Quarneti. Licensed under GPL-3.0-only."
 
 [features]
-default = ["twbm-http/native-tls", "twbm-games/static-nod", "wgpu"]
+default = ["twbm-http/native-tls", "twbm-games/static-nod", "wgpu", "runtime-smol"]
 check-for-updates = ["twbm-updates"]
+runtime-smol = ["iced/smol"]
 
 # GPU-accelerated renderer (wgpu). Disabled for the Windows XP build, which
 # uses the tiny-skia software renderer only (no DX12 on XP, smaller binary).
@@ -25,22 +26,26 @@ dist-appimage = [
   "twbm-games/static-nod",
   "check-for-updates",
   "wgpu",
+  "runtime-smol",
 ]
-dist-flatpak = ["twbm-http/native-tls", "wgpu"]
+dist-flatpak = ["twbm-http/native-tls", "wgpu", "runtime-smol"]
 dist-windows = [
   "twbm-http/native-tls",
   "twbm-games/static-nod",
   "check-for-updates",
   "wgpu",
+  "runtime-smol",
 ]
 dist-macos = [
   "twbm-http/native-tls",
   "twbm-games/static-nod",
   "check-for-updates",
   "wgpu",
+  "runtime-smol",
 ]
 # Windows XP (32-bit): software rendering, system TLS.
 dist-windows-xp = [
+  "iced/tokio",
   "twbm-http/native-tls",
   "twbm-games/static-nod",
   "check-for-updates",
@@ -53,7 +58,6 @@ iced = { version = "0.14", default-features = false, features = [
   "tiny-skia",
   "wayland",
   "x11",
-  "smol",
   "sipper",
   "image-without-codecs",
   "advanced",

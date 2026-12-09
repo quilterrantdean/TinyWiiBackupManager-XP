@@ -2,7 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use crate::notifications::notification::Notification;
+#[cfg(not(feature = "dist-windows-xp"))]
 use smol::{fs::File, io::AsyncWriteExt, lock::Mutex};
+#[cfg(feature = "dist-windows-xp")]
+use std::{fs::File, io::Write, sync::Mutex};
 use std::{path::Path, sync::Arc};
 
 #[derive(Debug)]
@@ -34,10 +37,18 @@ impl NotificationList {
             let log = log.clone();
             let s = format!("{notification}\n");
 
+            #[cfg(not(feature = "dist-windows-xp"))]
             smol::spawn(async move {
                 let _ = log.lock().await.write_all(s.as_bytes()).await;
             })
             .detach();
+
+            // smol::spawn starts async-io's global reactor, which requires
+            // NtCancelIoFileEx (Vista+). Do not start it on XP.
+            #[cfg(feature = "dist-windows-xp")]
+            if let Ok(mut log) = log.lock() {
+                let _ = log.write_all(s.as_bytes());
+            }
         }
 
         self.inner.push(notification);
