@@ -104,15 +104,15 @@ pub fn scrub_game(
         }
     }
 
-    replace_game_dir(game.path(), &tmp_game_dir)?;
+    let backup = replace_game_dir(game.path(), &tmp_game_dir)?;
 
-    Ok(format!("Scrubbed {}", game.title()))
+    Ok(format!("Scrubbed {}. Original preserved at {}; remove it manually after verifying the result", game.title(), backup.display()))
 }
 
 // Never delete the original before the completed output is in place. If the
 // second rename fails, restore the original; if restoration also fails, leave
 // both directories intact and report their locations for manual recovery.
-fn replace_game_dir(original: &Path, replacement: &Path) -> Result<()> {
+fn replace_game_dir(original: &Path, replacement: &Path) -> Result<std::path::PathBuf> {
     let name = original.file_name().context("invalid game directory")?;
     let mut backup_name = name.to_os_string();
     backup_name.push(" TWBM BACKUP");
@@ -127,8 +127,9 @@ fn replace_game_dir(original: &Path, replacement: &Path) -> Result<()> {
         }
         return Err(error).context("Could not install scrubbed game; original restored");
     }
-    fs::remove_dir_all(&backup).with_context(|| format!("Game scrubbed, but the original backup could not be removed: {}", backup.display()))?;
-    Ok(())
+    // The original directory can contain extra discs, artwork or other user
+    // files. Keep it intact until the user has verified the replacement.
+    Ok(backup)
 }
 
 #[cfg(test)]
@@ -155,4 +156,18 @@ mod tests {
         assert!(replace_game_dir(&original, &replacement).is_err());
         assert!(original.exists() && backup.exists() && replacement.exists());
     }
+    #[test]
+    fn successful_replacement_preserves_every_original_file() {
+        let root = tempfile::tempdir().unwrap();
+        let original = root.path().join("game");
+        let replacement = root.path().join("new");
+        fs::create_dir(&original).unwrap();
+        fs::create_dir(&replacement).unwrap();
+        fs::write(original.join("other-file"), b"original data").unwrap();
+        fs::write(replacement.join("game.wbfs"), b"new data").unwrap();
+        let backup = replace_game_dir(&original, &replacement).unwrap();
+        assert_eq!(fs::read(backup.join("other-file")).unwrap(), b"original data");
+        assert_eq!(fs::read(original.join("game.wbfs")).unwrap(), b"new data");
+    }
+
 }

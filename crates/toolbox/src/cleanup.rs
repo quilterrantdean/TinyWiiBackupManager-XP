@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use crate::{ToolboxGroup, ToolboxItem};
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use std::{
     ffi::OsStr,
     fs::{self, DirEntry, File},
@@ -17,6 +17,9 @@ fn scan_dir_for_discs(path: &Path) -> Result<Vec<(PathBuf, wii_disc_info::Meta)>
         let path = entry.ok()?.path();
         let mut f = File::open(&path).ok()?;
         let meta = wii_disc_info::Meta::read(&mut f).ok()?;
+        if !matches!(meta.format(), wii_disc_info::Format::Iso | wii_disc_info::Format::Wbfs | wii_disc_info::Format::Ciso) {
+            return None;
+        }
         Some((path, meta))
     }
 
@@ -33,7 +36,7 @@ fn make_disc_filename(path: &Path, meta: &wii_disc_info::Meta) -> String {
         _ => unreachable!(),
     };
 
-    if path.ends_with(".part0.iso") || path.ends_with(".PART0.ISO") {
+    if path.file_name().and_then(OsStr::to_str).is_some_and(|name| name.ends_with(".part0.iso") || name.ends_with(".PART0.ISO")) {
         format!("{}.part0.iso", meta.game_id())
     } else if meta.is_wii() {
         format!("{}.{ext}", meta.game_id())
@@ -43,6 +46,23 @@ fn make_disc_filename(path: &Path, meta: &wii_disc_info::Meta) -> String {
             n => format!("disc{}.{ext}", n + 1),
         }
     }
+}
+
+// fs::rename may replace an existing file. Never destroy a different game.
+fn rename_checked(source: impl AsRef<Path>, destination: impl AsRef<Path>) -> Result<()> {
+    let source = source.as_ref();
+    let destination = destination.as_ref();
+    match fs::symlink_metadata(destination) {
+        Ok(_) => {
+            if same_file::is_same_file(source, destination).unwrap_or(false) {
+                return Ok(());
+            }
+            bail!("Cannot rename {}: destination already exists: {}", source.display(), destination.display());
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error).context("Cannot inspect rename destination"),
+    }
+    fs::rename(source, destination).with_context(|| format!("Cannot rename {} to {}", source.display(), destination.display()))
 }
 
 fn rename_split_files(
@@ -55,17 +75,17 @@ fn rename_split_files(
         let wbf1_path = disc_path.with_extension("wbf1");
         if wbf1_path.exists() {
             let new_wbf1_path = new_disc_path.with_extension("wbf1");
-            fs::rename(wbf1_path, new_wbf1_path)?;
+            rename_checked(wbf1_path, new_wbf1_path)?;
         }
         let wbf2_path = disc_path.with_extension("wbf2");
         if wbf2_path.exists() {
             let new_wbf2_path = new_disc_path.with_extension("wbf2");
-            fs::rename(wbf2_path, new_wbf2_path)?;
+            rename_checked(wbf2_path, new_wbf2_path)?;
         }
         let wbf3_path = disc_path.with_extension("wbf3");
         if wbf3_path.exists() {
             let new_wbf3_path = new_disc_path.with_extension("wbf3");
-            fs::rename(wbf3_path, new_wbf3_path)?;
+            rename_checked(wbf3_path, new_wbf3_path)?;
         }
     } else if let Some(filename) = disc_path.file_name().and_then(OsStr::to_str).and_then(|s| {
         s.strip_suffix(".part0.iso")
@@ -79,9 +99,9 @@ fn rename_split_files(
             .with_added_extension("iso");
 
         if part1_orig.exists() {
-            fs::rename(part1_orig, part1_new)?;
+            rename_checked(part1_orig, part1_new)?;
         } else if part1_orig_uppercase.exists() {
-            fs::rename(part1_orig_uppercase, part1_new)?;
+            rename_checked(part1_orig_uppercase, part1_new)?;
         }
     }
 
@@ -99,7 +119,7 @@ fn adopt_orphaned_discs(games_dir: &Path) -> Result<()> {
         let new_path = new_disc_parent.join(&new_disc_filename);
 
         fs::create_dir_all(&new_disc_parent)?;
-        fs::rename(&path, &new_path)?;
+        rename_checked(&path, &new_path)?;
 
         // handle split files
         rename_split_files(&path, &meta, &new_path, games_dir)?;
@@ -122,10 +142,10 @@ fn readopt_parented_discs(games_dir: &Path) -> Result<()> {
                 // rename disc
                 let new_disc_filename = make_disc_filename(disc_path, meta);
                 let new_disc_path = path.join(&new_disc_filename);
-                fs::rename(disc_path, &new_disc_path)?;
+                rename_checked(disc_path, &new_disc_path)?;
 
                 // rename eventual split files
-                rename_split_files(disc_path, meta, &new_disc_path, games_dir)?;
+                rename_split_files(disc_path, meta, &new_disc_path, &path)?;
             }
             [(disc0_path, _), (disc1_path, _)] => {
                 let stem0 = disc0_path.file_stem().unwrap_or_default().to_string_lossy();
@@ -134,20 +154,20 @@ fn readopt_parented_discs(games_dir: &Path) -> Result<()> {
                 if !((stem0 == "game" && stem1.starts_with("disc"))
                     || (stem1 == "game" && stem0.starts_with("disc")))
                 {
-                    // ignore unknown layouts
-                    return Ok(());
+                    // Ignore this directory, not the remaining games.
+                    continue;
                 }
 
                 // rename discs
                 for (disc_path, meta) in &discs {
                     let new_disc_filename = make_disc_filename(disc_path, meta);
                     let new_disc_path = path.join(&new_disc_filename);
-                    fs::rename(disc_path, &new_disc_path)?;
+                    rename_checked(disc_path, &new_disc_path)?;
                 }
             }
             _ => {
-                // ignore unknown layouts
-                return Ok(());
+                // Ignore this directory, not the remaining games.
+                continue;
             }
         }
 
@@ -156,7 +176,7 @@ fn readopt_parented_discs(games_dir: &Path) -> Result<()> {
         let new_path = path.with_file_name(new_dir_name);
 
         if !new_path.exists() {
-            fs::rename(path, &new_path)?;
+            rename_checked(path, &new_path)?;
         }
     }
 
@@ -184,3 +204,27 @@ pub const ALL: &[ToolboxGroup] = {
         }],
     }]
 };
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn rename_does_not_replace_a_different_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("source");
+        let dest = dir.path().join("dest");
+        fs::write(&source, b"source").unwrap();
+        fs::write(&dest, b"destination").unwrap();
+        assert!(rename_checked(&source, &dest).is_err());
+        assert_eq!(fs::read(source).unwrap(), b"source");
+        assert_eq!(fs::read(dest).unwrap(), b"destination");
+    }
+    #[test]
+    fn rename_same_file_is_noop() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("game.iso");
+        fs::write(&file, b"data").unwrap();
+        rename_checked(&file, &file).unwrap();
+        assert_eq!(fs::read(file).unwrap(), b"data");
+    }
+}

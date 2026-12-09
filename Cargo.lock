@@ -4211,6 +4211,8 @@ version = "6.2.0"
 dependencies = [
  "anyhow",
  "itertools 0.15.0",
+ "same-file",
+ "tempfile",
  "twbm-common",
  "twbm-http",
  "twbm-idmap",
