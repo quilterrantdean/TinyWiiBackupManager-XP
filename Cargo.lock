@@ -4155,9 +4155,11 @@ dependencies = [
  "fs_extra",
  "itertools 0.15.0",
  "jiff",
+ "same-file",
  "serde",
  "serde-roxmltree",
  "size",
+ "tempfile",
  "twbm-common",
  "zip",
 ]

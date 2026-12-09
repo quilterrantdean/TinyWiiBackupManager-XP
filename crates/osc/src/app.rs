@@ -58,12 +58,23 @@ pub struct OscApp {
     osc_url: Box<str>,
 }
 
+fn valid_slug(slug: &str) -> bool {
+    !slug.is_empty()
+        && slug != "."
+        && slug != ".."
+        && !slug.ends_with('.')
+        && slug.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+}
+
 impl<'de> serde::Deserialize<'de> for OscApp {
     fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
     where
         D: serde::Deserializer<'de>,
     {
         let meta = OscAppMeta::deserialize(deserializer)?;
+        if !valid_slug(&meta.slug) {
+            return Err(serde::de::Error::custom("invalid Open Shop Channel slug"));
+        }
 
         let search_term_lowercase = make_search_term(&[&meta.name, &meta.slug]);
         let osc_url = make_osc_url(&meta.slug);
@@ -150,5 +161,17 @@ impl OscApp {
 
     pub fn osc_url(&self) -> &str {
         &self.osc_url
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::valid_slug;
+    #[test]
+    fn slug_cannot_escape_icon_directory() {
+        assert!(valid_slug("usb-loader_gx.1"));
+        for invalid in ["", ".", "..", "../outside", "a\\b", "C:foo", "name."] {
+            assert!(!valid_slug(invalid), "{invalid}");
+        }
     }
 }
