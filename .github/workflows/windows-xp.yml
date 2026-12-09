@@ -31,6 +31,10 @@ jobs:
           $exe = 'target/i686-win7-windows-msvc/release/TinyWiiBackupManager.exe'
           llvm-readobj --file-headers --coff-imports $exe | Tee-Object -FilePath imports-xp.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # Expose imports in check annotations as well as the downloadable report.
+          Get-Content imports-xp.txt | Where-Object { $_ -match '^\s*(Name:|Symbol:|MajorOperatingSystemVersion:|MajorSubsystemVersion:|MinorSubsystemVersion:)' } | ForEach-Object {
+            Write-Output "::notice file=.github/workflows/windows-xp.yml,line=1::$($_.Trim())"
+          }
       - uses: actions/upload-artifact@v7
         with:
           name: windows-xp-x86-prescott
