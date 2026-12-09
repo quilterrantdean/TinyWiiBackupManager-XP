@@ -64,7 +64,8 @@ jobs:
           cargo --config .cargo/dist.toml --config 'target.i686-win7-windows-msvc.linker="link.exe"' build -Z build-std=std,panic_abort --locked --release --target i686-win7-windows-msvc --no-default-features --features dist-windows-xp 2>&1 | Tee-Object -FilePath build-xp.log
           $code = $LASTEXITCODE
           if ($code -ne 0) {
-            $message = ((Get-Content build-xp.log -Tail 100) -join "`n").Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A')
+            $matches = Select-String -Path build-xp.log -Pattern 'error|fatal|panicked|failed|LNK[0-9]|exit status' -Context 0,3 | Select-Object -Last 20 | ForEach-Object { $_.ToString() }
+            $message = ($matches -join "`n").Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A')
             Write-Output "::error::$message"
             exit $code
           }
@@ -97,7 +98,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: windows-xp-import-report
-          path: imports-xp.txt
+          path: |
+            imports-xp.txt
+            build-xp.log
           if-no-files-found: warn
       - name: Package executable
         shell: pwsh
