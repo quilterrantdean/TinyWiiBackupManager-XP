@@ -50,8 +50,31 @@ fn main() {
         println!("cargo:rustc-link-search=native={}", lib_path.display());
     }
 
+    // XP: link the thunk object directly with MSVC link.exe. Rust dependencies
+    // may bring their own import libraries, bypassing YY-Thunks' SDK library
+    // replacements; the object supplies the thunk definitions before those libs.
+    if cfg!(feature = "dist-windows-xp") && target_env == "msvc" {
+        assert_eq!(target_arch, "x86", "Windows XP build requires x86");
+        let dir = out_dir.join("YY-Thunks-Objs");
+        if !dir.exists() {
+            let resp = minreq::get("https://github.com/Chuyu-Team/YY-Thunks/releases/download/v1.2.4-Beta.1/YY-Thunks-Objs.zip")
+                .with_timeout(120).send().unwrap();
+            assert_eq!(resp.status_code, 200);
+            fs::create_dir_all(&dir).unwrap();
+            ZipArchive::new(std::io::Cursor::new(resp.as_bytes()))
+                .unwrap().extract(&dir).unwrap();
+        }
+        let object = dir.join("objs").join("x86").join("YY_Thunks_for_WinXP.obj");
+        assert!(object.exists(), "Missing {}", object.display());
+        println!("cargo:rustc-link-arg={}", object.display());
+        println!("cargo:rustc-link-arg=/SUBSYSTEM:WINDOWS,5.1");
+        println!("cargo:rustc-link-arg=/DELAYLOAD:api-ms-win-core-winrt-string-l1-1-0.dll");
+        println!("cargo:rustc-link-lib=delayimp");
+        println!("cargo:rustc-link-lib=ole32");
+    }
+
     // windows 7 compatibility
-    if (cfg!(feature = "dist-windows") || cfg!(feature = "dist-windows-xp"))
+    if cfg!(feature = "dist-windows")
         && target_env == "msvc"
         && (target_arch == "x86_64" || target_arch == "x86")
     {

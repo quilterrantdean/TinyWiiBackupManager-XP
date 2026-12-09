@@ -30,7 +30,7 @@ jobs:
         env:
           RUSTC_BOOTSTRAP: 1
           RUSTFLAGS: '-C target-cpu=prescott -C target-feature=+crt-static'
-        run: cargo --config .cargo/dist.toml build -Z build-std=std,panic_abort --locked --release --target i686-win7-windows-msvc --no-default-features --features dist-windows-xp
+        run: cargo --config .cargo/dist.toml --config 'target.i686-win7-windows-msvc.linker="link.exe"' build -Z build-std=std,panic_abort --locked --release --target i686-win7-windows-msvc --no-default-features --features dist-windows-xp
       - name: Inspect executable
         shell: pwsh
         run: |
@@ -65,7 +65,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: windows-xp-x86-prescott
+          name: windows-xp-import-report
           run-id: ${{ inputs.audit_run }}
           github-token: ${{ github.token }}
       - name: Report imports
