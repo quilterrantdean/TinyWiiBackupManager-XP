@@ -58,7 +58,10 @@ pub fn rebuild_zip<R: Read + Seek>(reader: R) -> Result<(Vec<u8>, Vec<String>)> 
 
         // A prefix alone also matches sibling directories such as app-extra.
         // Never send traversal paths or symlinks to the Wii.
-        if f.enclosed_name().is_none() || f.is_symlink() {
+        if f.enclosed_name().is_none() || f.is_symlink()
+            || filename.starts_with('/') || filename.contains(['\\', ':'])
+            || filename.split('/').any(|part| part == ".." || part == ".")
+        {
             anyhow::bail!("Unsafe entry in ZIP archive: {filename}");
         }
         if let Some(stripped_filename) = filename.strip_prefix(app_dir).filter(|suffix| suffix.starts_with('/')) {
