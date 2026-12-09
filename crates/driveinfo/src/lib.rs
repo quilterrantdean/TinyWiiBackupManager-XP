@@ -93,7 +93,7 @@ impl DriveInfoState {
 
     pub fn has_4gib_filesize_limit(&self) -> bool {
         match self {
-            Self::Loaded(info) => info.fs_kind == FsKind::Fat32,
+            Self::Loaded(info) => matches!(info.fs_kind, FsKind::Fat32 | FsKind::Unknown),
             _ => true, // if in doubt, be conservative
         }
     }

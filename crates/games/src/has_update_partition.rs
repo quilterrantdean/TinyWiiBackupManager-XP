@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Manuel Quarneti <mq1@ik.me>
 // SPDX-License-Identifier: GPL-3.0-only
 
-use crate::game::Game;
+use crate::{game::Game, disc_stream::SplitFileDiscStream, multi_disc::open_multi_disc_files};
+use split_read::SharedSplitFileReader;
 use anyhow::{Context, Result};
 use nod::{
     common::PartitionKind,
@@ -16,7 +17,8 @@ pub fn has_update_partition(game: &Game) -> Result<bool> {
         ..Default::default()
     };
 
-    let disc_reader = DiscReader::new(disc_path, &disc_opts)?;
+    let parts = SharedSplitFileReader::new(open_multi_disc_files(&disc_path)?)?;
+    let disc_reader = DiscReader::new_stream(Box::new(SplitFileDiscStream(parts)), &disc_opts)?;
 
     let has_update_partition = disc_reader
         .partitions()

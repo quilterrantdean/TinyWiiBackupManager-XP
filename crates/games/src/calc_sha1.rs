@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Manuel Quarneti <mq1@ik.me>
 // SPDX-License-Identifier: GPL-3.0-only
 
-use crate::game::Game;
+use crate::{game::Game, disc_stream::SplitFileDiscStream, multi_disc::open_multi_disc_files};
+use split_read::SharedSplitFileReader;
 use anyhow::{Context, Result};
 use nod::{
     read::{DiscOptions, DiscReader},
@@ -11,7 +12,8 @@ use nod::{
 pub fn calc_sha1(game: &Game, send_progress: impl Fn(String)) -> Result<String> {
     let disc_path = game.get_disc_path().context("disc not found")?;
 
-    let disc = DiscReader::new(&disc_path, &DiscOptions::default())?;
+    let parts = SharedSplitFileReader::new(open_multi_disc_files(&disc_path)?)?;
+    let disc = DiscReader::new_stream(Box::new(SplitFileDiscStream(parts)), &DiscOptions::default())?;
 
     let process_opts = ProcessOptions {
         digest_sha1: true,
