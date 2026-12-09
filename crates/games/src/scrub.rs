@@ -99,7 +99,7 @@ pub fn scrub_game(
             .into_inner()
             .map_err(|_| anyhow!("Failed to flush BufWriter"))?;
 
-        let header = (!finalization.header.is_empty()).then_some(finalization.header.as_slice());
+        let header = (!finalization.header.is_empty()).then_some(&finalization.header[..]);
         out_writer.finalize(header)?;
     }
 
