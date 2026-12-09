@@ -23,6 +23,7 @@ MSVC link.exe, `target-cpu=prescott`, static CRT, LTO and tiny-skia.
 - Scrub used to remove the original before renaming the replacement. It now
   preserves a backup and attempts recovery if installation fails. Conversion and
   export now refuse an output that identifies an input file (including hard links).
+  Import also checks all existing destination files against every opened input part.
   These changes do not make every operation transactional; failures can still
   leave partial output files or temporary directories.
 - Fixed uppercase GCZ detection and a zero-worker fallback when CPU detection fails.

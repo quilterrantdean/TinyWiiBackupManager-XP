@@ -81,6 +81,14 @@ pub fn import_game(
         entry.meta().game_title(),
     )?;
 
+    // Split output can truncate multiple existing parts. Check all existing
+    // destination files against both the original input (including ZIPs) and
+    // the opened disc parts before creating any output.
+    let mut source_handles = disc_files.iter().map(File::try_clone).collect::<io::Result<Vec<_>>>()?;
+    source_handles.push(File::open(entry.path())?);
+    crate::output_guard::ensure_distinct_from_directory(&source_handles, &game_dir)?;
+    drop(source_handles);
+
     let mut out_writer = SplitWriter::create(
         &game_dir,
         |part| {

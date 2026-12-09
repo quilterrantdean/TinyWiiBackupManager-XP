@@ -23,6 +23,19 @@ pub fn ensure_distinct(inputs: &[File], output: &Path) -> Result<()> {
     Ok(())
 }
 
+/// SplitWriter can create or truncate multiple part names. Reject importing
+/// from any existing file in its target directory, including hard links, before
+/// creating the first part. This conservative check also protects later parts.
+pub fn ensure_distinct_from_directory(inputs: &[File], directory: &Path) -> Result<()> {
+    for entry in std::fs::read_dir(directory).context("Cannot inspect import directory")? {
+        let entry = entry?;
+        if entry.file_type()?.is_file() {
+            ensure_distinct(inputs, &entry.path())?;
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -39,4 +52,21 @@ mod tests {
         assert!(ensure_distinct(&[file], &dir.path().join("new")).is_ok());
         assert_eq!(std::fs::read(input).unwrap(), b"data");
     }
+    #[test]
+    fn protects_every_existing_part_in_import_directory() {
+        let dir = tempfile::tempdir().unwrap();
+        let game_dir = dir.path().join("game");
+        std::fs::create_dir(&game_dir).unwrap();
+        let source = dir.path().join("source");
+        std::fs::write(&source, b"source").unwrap();
+        let file = File::open(&source).unwrap();
+        let alias = game_dir.join("game.wbf1");
+        std::fs::hard_link(&source, &alias).unwrap();
+        assert!(ensure_distinct_from_directory(&[file.try_clone().unwrap()], &game_dir).is_err());
+        assert_eq!(std::fs::read(&source).unwrap(), b"source");
+        std::fs::remove_file(alias).unwrap();
+        std::fs::write(game_dir.join("unrelated"), b"other").unwrap();
+        assert!(ensure_distinct_from_directory(&[file], &game_dir).is_ok());
+    }
+
 }
