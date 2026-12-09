@@ -89,6 +89,14 @@ pub fn import_game(
     crate::output_guard::ensure_distinct_from_directory(&source_handles, &game_dir)?;
     drop(source_handles);
 
+    let out_format_str = if entry.meta().is_wii() {
+        config.wii_output_format.as_str()
+    } else {
+        config.gc_output_format.as_str()
+    };
+
+    let out_format = Format::from_ext(out_format_str).context("Invalid output format")?;
+
     let mut out_writer = SplitWriter::create(
         &game_dir,
         |part| {
@@ -104,14 +112,6 @@ pub fn import_game(
         },
         split_size,
     )?;
-
-    let out_format_str = if entry.meta().is_wii() {
-        config.wii_output_format.as_str()
-    } else {
-        config.gc_output_format.as_str()
-    };
-
-    let out_format = Format::from_ext(out_format_str).context("Invalid output format")?;
 
     if out_format_str.eq_ignore_ascii_case(entry.meta().format().as_str()) {
         // if the input is already in the right format, just copy it

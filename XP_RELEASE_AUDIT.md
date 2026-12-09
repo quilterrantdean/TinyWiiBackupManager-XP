@@ -44,3 +44,11 @@ MSVC link.exe, `target-cpu=prescott`, static CRT, LTO and tiny-skia.
 
 The Actions executable is experimental until these tests pass. No claim is made
 that every source line, external dependency, API or feature has been audited.
+
+## Further data-safety review (in progress)
+
+- Scrubbing now retains the entire original game directory as a `TWBM BACKUP` sibling, including additional discs and auxiliary files. Verify the replacement and remove the backup manually; a failed conversion may leave a `SCRUB` directory for inspection.
+- Path normalization checks for existing destinations and no longer stops at the first unrecognized directory. Renames across multiple split parts are still not transactional: interruptions or errors can leave a partially renamed set. The destination check is not atomic against concurrent changes. Back up the drive before using this tool.
+- Import validates the output format before opening the destination, and checks destination files against inputs; it is still not transactional and can overwrite existing unrelated output or leave partial files on failure. Removing source after importing a multipart game currently removes only the selected part, not all parts.
+- ZIP extraction and downloads can consume substantial disk or memory. Extraction failure can leave partial results; archive handling and third-party code have not received an exhaustive security audit. Use trusted inputs and backups.
+- These notes do not certify a line-by-line review of every source file and dependency. Tests on a modern Windows runner, static PE import inspection and confirmed XP startup/drive selection do not establish correctness of all paths or HTTPS on XP. Real XP testing of import/export, split files, scrub recovery, downloads, updates and homebrew remains necessary.
