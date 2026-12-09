@@ -35,6 +35,13 @@ fn get_window_icon() -> Option<iced::window::Icon> {
     Some(icon)
 }
 
+// Windows XP build (no `wgpu` feature): software rendering only.
+#[cfg(not(feature = "wgpu"))]
+fn is_gpu_valid() -> bool {
+    false
+}
+
+#[cfg(feature = "wgpu")]
 fn is_gpu_valid() -> bool {
     let instance = wgpu::Instance::default();
 

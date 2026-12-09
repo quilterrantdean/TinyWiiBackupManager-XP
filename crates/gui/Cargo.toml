@@ -13,21 +13,34 @@ OriginalFilename = "TinyWiiBackupManager.exe"
 LegalCopyright = "Copyright © 2026 Manuel Quarneti. Licensed under GPL-3.0-only."
 
 [features]
-default = ["twbm-http/native-tls", "twbm-games/static-nod"]
+default = ["twbm-http/native-tls", "twbm-games/static-nod", "wgpu"]
 check-for-updates = ["twbm-updates"]
+
+# GPU-accelerated renderer (wgpu). Disabled for the Windows XP build, which
+# uses the tiny-skia software renderer only (no DX12 on XP, smaller binary).
+wgpu = ["dep:wgpu", "iced/wgpu-bare"]
 
 dist-appimage = [
   "twbm-http/bundled-tls",
   "twbm-games/static-nod",
   "check-for-updates",
+  "wgpu",
 ]
-dist-flatpak = ["twbm-http/native-tls"]
+dist-flatpak = ["twbm-http/native-tls", "wgpu"]
 dist-windows = [
   "twbm-http/native-tls",
   "twbm-games/static-nod",
   "check-for-updates",
+  "wgpu",
 ]
 dist-macos = [
+  "twbm-http/native-tls",
+  "twbm-games/static-nod",
+  "check-for-updates",
+  "wgpu",
+]
+# Windows XP (32-bit): software rendering, system TLS.
+dist-windows-xp = [
   "twbm-http/native-tls",
   "twbm-games/static-nod",
   "check-for-updates",
@@ -39,7 +52,6 @@ iced = { version = "0.14", default-features = false, features = [
   "linux-theme-detection",
   "tiny-skia",
   "wayland",
-  "wgpu-bare",
   "x11",
   "smol",
   "sipper",
@@ -88,7 +100,7 @@ wgpu = { version = "27.0", default-features = false, features = [
   "std",
   "parking_lot",
   "dx12",
-] }
+], optional = true }
 winsafe = { version = "0.0.29", features = ["dwm", "advapi"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
@@ -96,14 +108,14 @@ wgpu = { version = "27.0", default-features = false, features = [
   "std",
   "parking_lot",
   "vulkan",
-] }
+], optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 wgpu = { version = "27.0", default-features = false, features = [
   "std",
   "parking_lot",
   "metal",
-] }
+], optional = true }
 
 [build-dependencies]
 winresource = "0.1"

@@ -14,7 +14,7 @@ fn main() {
     println!("cargo:rerun-if-changed=build.rs");
 
     // lighter and static vcruntime replacement
-    if cfg!(feature = "dist-windows") && target_env == "msvc" {
+    if (cfg!(feature = "dist-windows") || cfg!(feature = "dist-windows-xp")) && target_env == "msvc" {
         let vc_ltl5_dir = out_dir.join("VC-LTL-Binary");
 
         if !vc_ltl5_dir.exists() {
@@ -33,6 +33,7 @@ fn main() {
 
         let (win_ver, arch) = match target_arch.as_str() {
             "x86_64" => ("6.0.6000.0", "x64"),      // vista+
+            "x86" if cfg!(feature = "dist-windows-xp") => ("5.1.2600.0", "Win32"),
             "x86" => ("6.0.6000.0", "Win32"),       // vista+
             "aarch64" => ("10.0.10240.0", "ARM64"), // 10+
             _ => unreachable!(),
@@ -50,7 +51,7 @@ fn main() {
     }
 
     // windows 7 compatibility
-    if cfg!(feature = "dist-windows")
+    if (cfg!(feature = "dist-windows") || cfg!(feature = "dist-windows-xp"))
         && target_env == "msvc"
         && (target_arch == "x86_64" || target_arch == "x86")
     {
@@ -77,7 +78,8 @@ fn main() {
             _ => unreachable!(),
         };
 
-        let lib_path = yy_thunks_dir.join("Lib").join("6.1.7600.0").join(arch);
+        let version = if cfg!(feature = "dist-windows-xp") { "5.1.2600.0" } else { "6.1.7600.0" };
+        let lib_path = yy_thunks_dir.join("Lib").join(version).join(arch);
         assert!(lib_path.exists());
 
         println!("cargo:rustc-link-arg=/LIBPATH:{}", lib_path.display());
@@ -85,14 +87,23 @@ fn main() {
         println!("cargo:rustc-link-arg=/DELAYLOAD:api-ms-win-core-winrt-string-l1-1-0.dll");
         println!("cargo:rustc-link-lib=delayimp");
         println!("cargo:rustc-link-lib=ole32");
-        println!("cargo:rustc-link-arg=/SUBSYSTEM:WINDOWS,6.1");
+        if cfg!(feature = "dist-windows-xp") {
+            assert_eq!(target_arch, "x86", "Windows XP build requires x86");
+            println!("cargo:rustc-link-arg=/SUBSYSTEM:WINDOWS,5.1");
+        } else {
+            println!("cargo:rustc-link-arg=/SUBSYSTEM:WINDOWS,6.1");
+        }
     }
 
     // Generate Windows resources
     if target_os == "windows" {
         let mut res = WindowsResource::new();
         res.set_icon("assets/icon.ico");
-        res.set_manifest_file("assets/TinyWiiBackupManager.exe.manifest");
+        res.set_manifest_file(if cfg!(feature = "dist-windows-xp") {
+            "assets/TinyWiiBackupManager-xp.exe.manifest"
+        } else {
+            "assets/TinyWiiBackupManager.exe.manifest"
+        });
         res.compile().unwrap();
     }
 }
