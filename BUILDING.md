@@ -56,7 +56,7 @@ The distributable artifact will be in `./dist`
 ### Experimental Windows XP x86 build
 
 The `Windows XP x86` Actions workflow cross-compiles on an x64 Windows runner
-with the i686 MSVC target, LLVM/lld, VC-LTL and YY-Thunks. It targets the
+with the i686 MSVC target, LLVM, the MSVC linker, VC-LTL and YY-Thunks. It targets the
 Pentium 4 Prescott and uses tiny-skia software rendering rather than wgpu.
 The resulting executable and its PE import report are workflow artifacts.
 This build is experimental: successful linking is not proof of compatibility;
@@ -64,8 +64,6 @@ imports and actual startup and functionality on Windows XP must be tested before
 publishing it as a supported release. XP's system TLS may not negotiate with
 modern servers, so downloads and update checks can fail.
 
-The first build's import audit showed direct imports of post-XP kernel APIs,
-including SRW locks. YY-Thunks is not yet intercepting all Rust/SDK imports:
-the binary cannot currently be considered XP-compatible. The workflow checks
-for a subset of these known incompatible imports and fails if they remain; this
-check is not an exhaustive compatibility test.
+The workflow checks for a subset of known post-XP imports and fails if they
+remain. This check is not exhaustive, and a passing build does not establish
+that the application works on Windows XP.
