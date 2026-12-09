@@ -4142,6 +4142,7 @@ dependencies = [
  "fs_extra",
  "itertools 0.15.0",
  "nod",
+ "same-file",
  "size",
  "split-read",
  "split-write",

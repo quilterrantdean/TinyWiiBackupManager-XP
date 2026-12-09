@@ -28,6 +28,7 @@ pub fn export_game(game: &Game, out_path: &Path, send_progress: impl Fn(String))
 
         let disc_path = game.get_disc_path().context("disc not found")?;
         let disc_files = open_multi_disc_files(&disc_path)?;
+        crate::output_guard::ensure_distinct(&disc_files, out_path)?;
         let disc_files_reader = SharedSplitFileReader::new(disc_files)?;
         DiscReader::new_stream(Box::new(SplitFileDiscStream(disc_files_reader)), &disc_opts)?
     };
