@@ -67,8 +67,14 @@ pub fn init_file_dialog_task() -> Task<AsyncFileDialog> {
         .and_then(|id| iced::window::run(id, |w| rfd::AsyncFileDialog::new().set_parent(w)))
 }
 
+#[cfg(not(all(target_os = "windows", feature = "dist-windows-xp")))]
 async fn pick_folder(base: AsyncFileDialog, title: &'static str) -> Option<PathBuf> {
     base.set_title(title).pick_folder().await.map(PathBuf::from)
+}
+
+#[cfg(all(target_os = "windows", feature = "dist-windows-xp"))]
+async fn pick_folder(_base: AsyncFileDialog, title: &'static str) -> Option<PathBuf> {
+    unblock(move || super::xp_folder_dialog::pick_folder(title)).await
 }
 
 async fn pick_file(

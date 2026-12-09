@@ -12,3 +12,6 @@ pub mod title;
 
 #[cfg(target_os = "windows")]
 pub mod window_color;
+
+#[cfg(all(target_os = "windows", feature = "dist-windows-xp"))]
+mod xp_folder_dialog;
