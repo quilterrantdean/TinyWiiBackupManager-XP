@@ -15,11 +15,17 @@ pub mod timeout {
     pub const SEND_TO_WII: u64 = 600;
 }
 
-pub fn get_bytes(uri: &str, timeout: u64) -> Result<Vec<u8>> {
-    let resp = minreq::get(uri)
+/// Issue a GET while retaining the HTTP status for callers that distinguish
+/// e.g. an absent optional resource from a network or authentication failure.
+pub fn get_response(uri: &str, timeout: u64) -> Result<minreq::Response> {
+    Ok(minreq::get(uri)
         .with_header("User-Agent", USER_AGENT)
         .with_timeout(timeout)
-        .send()?;
+        .send()?)
+}
+
+pub fn get_bytes(uri: &str, timeout: u64) -> Result<Vec<u8>> {
+    let resp = get_response(uri, timeout)?;
 
     if resp.status_code >= 400 {
         bail!("error downloading {}: {}", uri, resp.status_code);
