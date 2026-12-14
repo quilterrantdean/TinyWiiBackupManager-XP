@@ -10,9 +10,10 @@ use twbm_common::util::sanitize_title;
 use twbm_games::{game::Game, import_entry::keep_valid_games};
 use wii_disc_info::game_id::GameID;
 
-struct Filter<'a> {
-    name: &'a str,
-    extensions: &'a [&'a str],
+#[derive(Clone)]
+pub(super) struct Filter<'a> {
+    pub(super) name: &'a str,
+    pub(super) extensions: &'a [&'a str],
 }
 
 #[rustfmt::skip]
@@ -20,7 +21,7 @@ const IN_GAME_FILTER_WITH_ZIP: Filter<'static> = Filter {
     name: "Wii/NGC rom",
     extensions: &[
         "iso", "gcm", "wia", "rvz", "wbfs", "ciso", "gcz", "tgc", "zip",
-        "ISO", "GCM", "WIA", "RVZ", "WBFS", "CISO", "GZC", "TGC", "ZIP",
+        "ISO", "GCM", "WIA", "RVZ", "WBFS", "CISO", "GCZ", "TGC", "ZIP",
     ]
 };
 
@@ -29,7 +30,7 @@ const IN_GAME_FILTER: Filter<'static> = Filter {
     name: "Wii/NGC rom",
     extensions: &[
         "iso", "gcm", "wia", "rvz", "wbfs", "ciso", "gcz", "tgc",
-        "ISO", "GCM", "WIA", "RVZ", "WBFS", "CISO", "GZC", "TGC",
+        "ISO", "GCM", "WIA", "RVZ", "WBFS", "CISO", "GCZ", "TGC",
     ],
 };
 
@@ -67,10 +68,24 @@ pub fn init_file_dialog_task() -> Task<AsyncFileDialog> {
         .and_then(|id| iced::window::run(id, |w| rfd::AsyncFileDialog::new().set_parent(w)))
 }
 
+#[cfg(not(all(target_os = "windows", feature = "dist-windows-xp")))]
 async fn pick_folder(base: AsyncFileDialog, title: &'static str) -> Option<PathBuf> {
     base.set_title(title).pick_folder().await.map(PathBuf::from)
 }
 
+#[cfg(all(target_os = "windows", feature = "dist-windows-xp"))]
+async fn pick_folder(_base: AsyncFileDialog, title: &'static str) -> Option<PathBuf> {
+    // Use a fresh thread so COM can be initialized as an STA even if other
+    // blocking jobs have initialized their worker threads as MTA.
+    let (sender, receiver) = smol::channel::bounded(1);
+    std::thread::spawn(move || {
+        let result = super::xp_folder_dialog::pick_folder(title);
+        let _ = sender.send_blocking(result);
+    });
+    receiver.recv().await.ok().flatten()
+}
+
+#[cfg(not(all(target_os = "windows", feature = "dist-windows-xp")))]
 async fn pick_file(
     base: AsyncFileDialog,
     title: &'static str,
@@ -83,6 +98,7 @@ async fn pick_file(
         .map(PathBuf::from)
 }
 
+#[cfg(not(all(target_os = "windows", feature = "dist-windows-xp")))]
 async fn pick_files(
     base: AsyncFileDialog,
     title: &'static str,
@@ -98,6 +114,7 @@ async fn pick_files(
         .collect()
 }
 
+#[cfg(not(all(target_os = "windows", feature = "dist-windows-xp")))]
 async fn save_file(
     base: AsyncFileDialog,
     title: &'static str,
@@ -114,6 +131,32 @@ async fn save_file(
         .save_file()
         .await
         .map(PathBuf::from)
+}
+
+// Run common dialogs on separate threads, keeping the iced event loop responsive.
+#[cfg(all(target_os = "windows", feature = "dist-windows-xp"))]
+async fn xp_file_task(title: &'static str, filters: Vec<Filter<'static>>, multiple: bool, filename: Option<String>) -> Vec<PathBuf> {
+    let (sender, receiver) = smol::channel::bounded(1);
+    std::thread::spawn(move || {
+        let result = super::xp_file_dialog::select(title, &filters, multiple, filename.as_deref());
+        let _ = sender.send_blocking(result);
+    });
+    receiver.recv().await.unwrap_or_default()
+}
+
+#[cfg(all(target_os = "windows", feature = "dist-windows-xp"))]
+async fn pick_file(_base: AsyncFileDialog, title: &'static str, filter: Filter<'static>) -> Option<PathBuf> {
+    xp_file_task(title, vec![filter], false, None).await.into_iter().next()
+}
+
+#[cfg(all(target_os = "windows", feature = "dist-windows-xp"))]
+async fn pick_files(_base: AsyncFileDialog, title: &'static str, filter: Filter<'static>) -> Vec<PathBuf> {
+    xp_file_task(title, vec![filter], true, None).await
+}
+
+#[cfg(all(target_os = "windows", feature = "dist-windows-xp"))]
+async fn save_file(_base: AsyncFileDialog, title: &'static str, filename: String, filters: &'static [Filter<'static>]) -> Option<PathBuf> {
+    xp_file_task(title, filters.to_vec(), false, Some(filename)).await.into_iter().next()
 }
 
 pub fn make_pick_mount_point_dialog_task(base: AsyncFileDialog) -> Task<Message> {
@@ -184,7 +227,7 @@ pub fn make_pick_games_recursively_dialog_task(
 
             if let Some(path) = res {
                 unblock(move || {
-                    let games = recursive_file_scan(&path, IN_GAME_FILTER_WITH_ZIP.extensions);
+                    let games = recursive_file_scan(path, IN_GAME_FILTER_WITH_ZIP.extensions);
                     keep_valid_games(games, &existing_ids)
                 })
                 .await

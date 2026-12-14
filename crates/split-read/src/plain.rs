@@ -43,13 +43,46 @@ impl Read for SplitFileReader {
         }
 
         while let Some(part) = self.parts.front_mut() {
-            let n = part.file.read(buf)?;
-            if n > 0 {
-                return Ok(n);
+            if part.size == 0 {
+                self.parts.pop_front();
+                continue;
             }
-            self.parts.pop_front();
+            let limit = part.size.min(buf.len() as u64) as usize;
+            let n = part.file.read(&mut buf[..limit])?;
+            if n == 0 {
+                return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "Source part was truncated during reading"));
+            }
+            part.size -= n as u64;
+            return Ok(n);
         }
 
         Ok(0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn detects_truncated_part() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("part");
+        std::fs::write(&path, b"abcdef").unwrap();
+        let file = File::open(&path).unwrap();
+        let mut reader = SplitFileReader::new([file]).unwrap();
+        std::fs::OpenOptions::new().write(true).open(&path).unwrap().set_len(2).unwrap();
+        assert_eq!(reader.read_to_end(&mut Vec::new()).unwrap_err().kind(), io::ErrorKind::UnexpectedEof);
+    }
+    #[test]
+    fn joins_part_contents() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = dir.path().join("a");
+        let b = dir.path().join("b");
+        std::fs::write(&a, b"abc").unwrap();
+        std::fs::write(&b, b"def").unwrap();
+        let mut reader = SplitFileReader::new([File::open(a).unwrap(), File::open(b).unwrap()]).unwrap();
+        let mut bytes = Vec::new();
+        reader.read_to_end(&mut bytes).unwrap();
+        assert_eq!(bytes, b"abcdef");
     }
 }

@@ -23,7 +23,7 @@ pub fn sidebar(state: &AppState) -> Element<'_, Message> {
     let app_updates: Element<'_, Message> = match &state.updates {
         UpdatesManager::UpdateAvailable(v) => tooltip(
             my_sidebar_button(&[Icon::BellPlus]).on_press_with(|| {
-                Message::Open("https://github.com/mq1/TinyWiiBackupManager/releases/latest".into())
+                Message::Open(twbm_updates::RELEASES_URL.into())
             }),
             my_card(iced::widget::text!(
                 "New TinyWiiBackupManager version available: {v}"

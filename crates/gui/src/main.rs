@@ -35,6 +35,13 @@ fn get_window_icon() -> Option<iced::window::Icon> {
     Some(icon)
 }
 
+// Windows XP build (no `wgpu` feature): software rendering only.
+#[cfg(not(feature = "wgpu"))]
+fn is_gpu_valid() -> bool {
+    false
+}
+
+#[cfg(feature = "wgpu")]
 fn is_gpu_valid() -> bool {
     let instance = wgpu::Instance::default();
 
@@ -56,6 +63,25 @@ fn is_gpu_valid() -> bool {
 }
 
 pub fn main() -> iced::Result {
+    // Check the packaged filename with the same logic used by get_data_dir.
+    #[cfg(all(target_os = "windows", feature = "dist-windows-xp"))]
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--xp-portable-self-test")) {
+        std::process::exit(if crate::util::data_dir::is_portable() { 0 } else { 1 });
+    }
+    // Explicit diagnostic for the XP release: exercise the exact TLS backend
+    // and catalogue endpoint without starting the graphical application.
+    #[cfg(all(target_os = "windows", feature = "dist-windows-xp"))]
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--xp-tls-self-test")) {
+        let result = twbm_http::get_bytes("https://hbb1.oscwii.org/api/v4/contents", 30)
+            .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).map_err(Into::into));
+        match result {
+            Ok(_) => std::process::exit(0),
+            Err(error) => {
+                eprintln!("Open Shop Channel TLS test failed: {error:#}");
+                std::process::exit(1);
+            }
+        }
+    }
     let data_dir = get_data_dir().expect("Unable to get data directory").leak();
 
     if !is_gpu_valid() {

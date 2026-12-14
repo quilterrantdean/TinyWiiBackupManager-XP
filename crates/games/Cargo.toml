@@ -26,7 +26,7 @@ zip = { workspace = true }
 twbm-idmap = { workspace = true }
 twbm-common = { path = "../common" }
 fs_extra = "1"
-split-write = "0.4"
+same-file = "1"
 split-read = { path = "../split-read" }
 twbm-sha1list = { path = "../sha1list" }
 nod = { git = "https://github.com/wiidev/nod.git", branch = "fix-block-handling", default-features = false, features = [

@@ -26,7 +26,13 @@ fn accent() -> Option<Color> {
     None
 }
 
-#[cfg(target_os = "windows")]
+// Windows XP has no DWM, so there is no system accent color to read.
+#[cfg(all(target_os = "windows", feature = "dist-windows-xp"))]
+fn accent() -> Option<Color> {
+    None
+}
+
+#[cfg(all(target_os = "windows", not(feature = "dist-windows-xp")))]
 fn accent() -> Option<Color> {
     let argb = winsafe::DwmGetColorizationColor().ok()?;
     let [_, r, g, b] = argb.0.to_be_bytes();
@@ -49,7 +55,13 @@ fn is_dark() -> bool {
     false
 }
 
-#[cfg(target_os = "windows")]
+// Windows XP has no dark mode registry key, default to light.
+#[cfg(all(target_os = "windows", feature = "dist-windows-xp"))]
+fn is_dark() -> bool {
+    false
+}
+
+#[cfg(all(target_os = "windows", not(feature = "dist-windows-xp")))]
 fn is_dark() -> bool {
     match winsafe::HKEY::CURRENT_USER.RegGetValue(
         Some("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"),

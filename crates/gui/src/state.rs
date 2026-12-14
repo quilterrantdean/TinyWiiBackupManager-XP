@@ -131,14 +131,14 @@ impl AppState {
         }
     }
 
-    pub fn set_disc_info(&mut self, meta: wii_disc_info::Meta) {
-        if let Some(Modal::GameInfo((_, current_meta, _))) = &mut self.current_modal {
+    pub fn set_disc_info(&mut self, game: &twbm_games::game::Game, meta: wii_disc_info::Meta) {
+        if let Some(Modal::GameInfo((current_game, current_meta, _))) = &mut self.current_modal && current_game == game {
             *current_meta = Some(meta);
         }
     }
 
-    pub fn set_scrubbable(&mut self, has_update_partition: bool) {
-        if let Some(Modal::GameInfo((_, _, scrubbable))) = &mut self.current_modal {
+    pub fn set_scrubbable(&mut self, game: &twbm_games::game::Game, has_update_partition: bool) {
+        if let Some(Modal::GameInfo((current_game, _, scrubbable))) = &mut self.current_modal && current_game == game {
             *scrubbable = has_update_partition;
         }
     }
@@ -151,7 +151,7 @@ impl AppState {
 
     pub fn set_show_ngc(&mut self, show_ngc: bool) {
         if let GameManager::Loaded(games) = &mut self.game_manager {
-            games.set_show_wii(show_ngc)
+            games.set_show_ngc(show_ngc)
         }
     }
 }

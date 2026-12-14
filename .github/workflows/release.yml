@@ -1,211 +1,130 @@
-name: Release
+name: XP release
 
 on:
-  push:
-    branches:
-      - main
-      - dev
-    tags:
-      - "v*.*.*"
-    paths:
-      - ".github/workflows/release.yml"
-      - "**.rs"
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - ".cargo/*"
-      - "package/**"
-      - "dockerfiles/**"
-      - "Justfile"
-  pull_request:
+  schedule:
+    - cron: '23 4 * * *'
   workflow_dispatch:
+    inputs:
+      upstream_tag:
+        description: 'Optional upstream stable tag (e.g. v6.3.0); blank uses latest'
+        required: false
+        type: string
+      publish:
+        description: 'Publish the release (only from the default branch)'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
-  contents: write
+  contents: read
 
-env:
-  VERSION_NAME: ${{ github.ref_type == 'tag' && github.ref_name || github.sha }}
+concurrency:
+  group: xp-release
+  cancel-in-progress: false
 
 jobs:
-  # ==================================================================================
-  #  Build & Bundle Jobs
-  # ==================================================================================
-  build-linux:
-    name: Build for Linux
-    runs-on: ${{ matrix.runner }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: ubuntu-22.04
-            arch: x86_64
-          - runner: ubuntu-22.04-arm
-            arch: aarch64
-          - runner: ubuntu-22.04
-            arch: i686
-
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      build: ${{ steps.release.outputs.build }}
+      publish: ${{ steps.release.outputs.publish }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 1
-
-      - name: Build docker image
-        run: docker build -f dockerfiles/Dockerfile.${{ matrix.arch }} -t builder .
-
-      - name: Build and package binary
-        run: |
-          docker run -v ${{ github.workspace }}:/work -w /work -e VERSION_NAME builder /bin/bash -c "\
-            just build-linux-${{ matrix.arch }} && \
-            just package-linux-${{ matrix.arch }}
-          "
-
-      - name: Upload Linux distributables
-        uses: actions/upload-artifact@v7
-        with:
-          name: dist-linux-${{ matrix.arch }}
-          path: dist/*
-
-  build-windows:
-    name: Build for Windows
-    runs-on: windows-2022
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: arm64
-          - arch: x64
-          - arch: x86
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 1
-
-      - name: Install just
-        uses: extractions/setup-just@v4
-
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@1.100
-        with:
-          components: rust-src
-
-      - name: Install LLVM
-        run: choco install llvm --version 23.1.3 -y --no-progress
-
-      - name: Build binary
-        run: just build-windows-${{ matrix.arch }}
-
-      - name: Package
-        run: just package-windows-${{ matrix.arch }}
-
-      - name: Upload Windows distributables
-        uses: actions/upload-artifact@v7
-        with:
-          name: dist-windows-${{ matrix.arch }}
-          path: dist/*
-
-  build-macos:
-    name: Build for macOS
-    runs-on: macos-26
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: arm64
-          - arch: x86_64
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 1
-
-      - name: Install just
-        uses: extractions/setup-just@v4
-
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@1.100
-        with:
-          components: rust-src
-
-      - name: Install LLVM
-        run: |
-          brew install llvm@23 lld@23
-          echo "$(brew --prefix llvm@23)/bin" >> "$GITHUB_PATH"
-          echo "$(brew --prefix lld@23)/bin" >> "$GITHUB_PATH"
-
-      - name: Build binary
-        run: just build-macos-${{ matrix.arch }}
-
-      - name: Upload macOS binaries
-        uses: actions/upload-artifact@v7
-        with:
-          name: build-macos-${{ matrix.arch }}
-          path: out/*
-
-  build-macos-universal:
-    name: Build for macOS (Universal)
-    runs-on: macos-latest
-    needs: [build-macos]
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 1
-
-      - name: Download macOS binaries
-        uses: actions/download-artifact@v8
-        with:
-          path: out
-          pattern: "build-macos-*"
-          merge-multiple: true
-
-      - name: Install just
-        uses: extractions/setup-just@v4
-
-      - name: Install dependencies
-        run: npm i -g appdmg
-
-      - name: Package
-        run: just package-macos-universal
-
-      - name: Upload macOS distributables
-        uses: actions/upload-artifact@v7
-        with:
-          name: dist-macos-universal
-          path: dist/*
-
-  # ==================================================================================
-  #  Release Job: Collects all artifacts and creates a single GitHub Release.
-  # ==================================================================================
-  release:
-    name: Create GitHub Release
-    if: github.ref_type == 'tag'
-    runs-on: ubuntu-slim
-    needs: [build-linux, build-windows, build-macos, build-macos-universal]
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 1
-
-      - name: Download distributables
-        uses: actions/download-artifact@v8
-        with:
-          path: dist
-          pattern: "dist-*" # This pattern will match all final distributable artifacts
-          merge-multiple: true # This places all matching artifacts into a single 'dist' directory
-
-      - name: Create version.txt
-        run: yq '.package.version' Cargo.toml | tr -d '\n' > dist/version.txt
-
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@v3
-        with:
-          files: dist/*
-          body_path: package/release-body.md
-          prerelease: ${{ contains(env.VERSION_NAME, 'alpha') || contains(env.VERSION_NAME, 'beta') || contains(env.VERSION_NAME, 'rc') }}
+      - uses: actions/checkout@v7
+      - name: Find an unpublished stable upstream release
+        id: release
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.upstream_tag }}
+          INPUT_PUBLISH: ${{ inputs.publish }}
+          REPOSITORY: ${{ github.repository }}
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == schedule || "$INPUT_PUBLISH" == true ]]; then
+            if [[ "$REF_TYPE" != branch || "$REF_NAME" != "$DEFAULT_BRANCH" ]]; then
+              echo 'Publishing is only allowed from the default branch.' >&2
+              exit 1
+            fi
+            publish=true
+          else
+            publish=false
+          fi
+          if [[ -n "$INPUT_TAG" ]]; then
+            [[ "$INPUT_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Invalid stable release tag' >&2; exit 1; }
+          fi
+          gh api --paginate 'repos/mq1/TinyWiiBackupManager/releases?per_page=100' --jq '.[] | {tag_name,draft,prerelease} | @json' > upstream-releases.jsonl
+          gh api --paginate "repos/$REPOSITORY/releases?per_page=100" --jq '.[] | {tag_name,draft,prerelease} | @json' > fork-releases.jsonl
+          # Select the oldest missing stable version at or after the baseline,
+          # so multiple upstream releases between checks are not skipped.
+          # Manual dry-runs default to the most recent upstream stable release.
+          python3 -m unittest discover -s .github/scripts -p 'test_*.py'
+          tag=$(python3 .github/scripts/select_upstream_release.py)
+          build=true
+          if [[ -z "$tag" ]]; then
+            echo 'No eligible unpublished stable release.'
+            build=false
+          fi
+          printf 'tag=%s\nbuild=%s\npublish=%s\n' "$tag" "$build" "$publish" >> "$GITHUB_OUTPUT"
+
+  build:
+    if: ${{ needs.plan.outputs.build == 'true' }}
+    needs: plan
+    uses: ./.github/workflows/windows-xp.yml
+    with:
+      upstream_tag: ${{ needs.plan.outputs.tag }}
+
+  publish:
+    if: ${{ needs.plan.outputs.build == 'true' && needs.plan.outputs.publish == 'true' }}
+    needs: [plan, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-xp-source
+          path: source
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist-windows-xp-x86
+          path: dist
+      - name: Publish XP executable and checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          SOURCE_SHA: ${{ needs.build.outputs.source_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          if [[ -f source/xp-source.bundle ]]; then
+            git fetch source/xp-source.bundle HEAD
+            [[ "$(git rev-parse FETCH_HEAD)" == "$SOURCE_SHA" ]] || { echo 'Source bundle SHA mismatch' >&2; exit 1; }
+          else
+            [[ -f source/baseline.txt && "$SOURCE_SHA" == "$GITHUB_SHA" ]] || { echo 'Missing integrated source bundle' >&2; exit 1; }
+            [[ "$(tr -d '\r\n' < source/baseline.txt)" == "$SOURCE_SHA" ]] || { echo 'Baseline source SHA mismatch' >&2; exit 1; }
+          fi
+          shopt -s nullglob
+          exes=(dist/*-windows-xp-x86-portable.exe)
+          [[ ${#exes[@]} == 1 && -f dist/SHA256SUMS.txt ]] || { echo 'Missing or ambiguous XP artifact' >&2; exit 1; }
+          (cd dist && sha256sum -c SHA256SUMS.txt)
+          existing=$(git ls-remote --tags origin "refs/tags/$TAG")
+          if [[ -n "$existing" ]]; then
+            existing_sha=${existing%%$'\t'*}
+            [[ "$existing_sha" == "$SOURCE_SHA" ]] || { echo 'Existing tag does not match tested source; manual recovery required' >&2; exit 1; }
+          else
+            git tag "$TAG" "$SOURCE_SHA"
+            git push origin "refs/tags/$TAG"
+          fi
+          gh release create "$TAG" "${exes[0]}" dist/SHA256SUMS.txt \
+            --verify-tag --title "TinyWiiBackupManager XP $TAG" \
+            --notes "Experimental Windows XP SP3 x86 portable build based on upstream $TAG. Tested source commit: $SOURCE_SHA. Real XP validation is still recommended."

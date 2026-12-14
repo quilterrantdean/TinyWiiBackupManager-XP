@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use directories::ProjectDirs;
-use std::{fs, path::PathBuf};
+use std::{fs, path::{Path, PathBuf}};
 
 pub fn get_data_dir() -> Option<PathBuf> {
     match is_portable() {
@@ -11,11 +11,11 @@ pub fn get_data_dir() -> Option<PathBuf> {
     }
 }
 
-fn is_portable() -> bool {
-    let Ok(current_exe) = std::env::current_exe() else {
-        return false;
-    };
+pub(crate) fn is_portable() -> bool {
+    std::env::current_exe().is_ok_and(|path| is_portable_path(&path))
+}
 
+fn is_portable_path(current_exe: &Path) -> bool {
     let Some(stem) = current_exe
         .file_stem()
         .map(|s| s.to_string_lossy().to_ascii_lowercase())
@@ -55,4 +55,16 @@ fn get_portable_dir() -> Option<PathBuf> {
             false => fs::create_dir_all(&data_dir).is_ok().then_some(data_dir),
             true => Some(data_dir),
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn portable_filename_and_explicit_opt_out() {
+        assert!(is_portable_path(Path::new("app/TinyWiiBackupManager-v1-windows-xp-x86-portable.exe")));
+        assert!(!is_portable_path(Path::new("app/TinyWiiBackupManager-not-portable.exe")));
+        assert!(!is_portable_path(Path::new("app/TinyWiiBackupManager.exe")));
+    }
 }

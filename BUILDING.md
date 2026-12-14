@@ -52,3 +52,46 @@ The available os-arch pairs are:
 The binary will be in `./out` \
 The distributable artifact will be in `./dist`
 
+
+### Experimental Windows XP x86 build
+
+The `Windows XP x86` Actions workflow cross-compiles on an x64 Windows runner
+with the i686 MSVC target, LLVM, the MSVC linker, VC-LTL and YY-Thunks. It targets the
+Pentium 4 Prescott and uses tiny-skia software rendering rather than wgpu.
+The resulting executable and its PE import report are workflow artifacts. Tagged
+releases also include the experimental `windows-xp-x86-portable.exe` executable.
+Its name enables portable mode, storing data in `TinyWiiBackupManager-data`
+next to the executable.
+This build is experimental: successful linking is not proof of compatibility;
+imports and actual startup and functionality on Windows XP must be tested before
+publishing it as a supported release. The XP build uses bundled Rustls and public root certificates; online features
+still require a correct system clock and validation on XP.
+
+The workflow checks for a subset of known post-XP imports and fails if they
+remain. This check is not exhaustive, and a passing build does not establish
+that the application works on Windows XP.
+
+### Automated upstream releases (XP only)
+
+After these workflows are merged into the repository's **default branch**, enable
+`XP release` under Actions and allow Actions to write repository contents. The
+workflow checks upstream stable releases daily, selects the oldest unpublished
+version at or above this XP baseline, merges that upstream tag into the baseline
+in the build runner, and runs the XP tests/build. Only on success does it create
+a tag and GitHub Release containing the x86 portable EXE and `SHA256SUMS.txt`.
+The release tag points to the exact integrated commit that was built. The default
+branch itself is not automatically updated; resolve any future upstream merge
+conflict on the XP baseline and merge the fix before retrying.
+
+From Actions → **XP release** → **Run workflow**, leave `publish` unchecked for
+a dry run. Choose an upstream stable tag or leave it blank for the latest. To
+publish manually, select the default branch and check `publish`. A release that
+already exists is never replaced. If publishing is interrupted after a tag was
+pushed, an existing mismatched tag stops the job for manual recovery; it is never
+moved automatically. Disabled Actions, branch/tag protection and repository
+permissions can prevent a scheduled or manual publication.
+
+The separate **Windows XP x86** workflow can still be run manually to test a
+specific upstream tag without publishing. Neither a passing build nor the partial
+import audit proves compatibility on real XP. See `XP_RELEASE_AUDIT.md` for the
+remaining target validation and backup precautions.

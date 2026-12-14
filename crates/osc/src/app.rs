@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use anyhow::Result;
-use jiff::Timestamp;
 use serde::Deserialize;
 use size::Size;
 use std::path::Path;
@@ -45,9 +44,7 @@ pub struct OscAppMeta {
     assets: OscAppAssets,
     uncompressed_size: Size,
     description: OscAppDescription,
-
-    #[serde(with = "jiff::fmt::serde::timestamp::second::required")]
-    release_date: Timestamp,
+    release_date: i64,
 }
 
 #[derive(Debug, Clone)]
@@ -58,12 +55,27 @@ pub struct OscApp {
     osc_url: Box<str>,
 }
 
+fn valid_slug(slug: &str) -> bool {
+    let base = slug.split('.').next().unwrap_or("").to_ascii_uppercase();
+    let reserved = matches!(base.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || (base.len() == 4 && (base.starts_with("COM") || base.starts_with("LPT"))
+            && matches!(base.as_bytes()[3], b'1'..=b'9'));
+    !reserved && !slug.is_empty()
+        && slug != "."
+        && slug != ".."
+        && !slug.ends_with('.')
+        && slug.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+}
+
 impl<'de> serde::Deserialize<'de> for OscApp {
     fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
     where
         D: serde::Deserializer<'de>,
     {
         let meta = OscAppMeta::deserialize(deserializer)?;
+        if !valid_slug(&meta.slug) {
+            return Err(serde::de::Error::custom("invalid Open Shop Channel slug"));
+        }
 
         let search_term_lowercase = make_search_term(&[&meta.name, &meta.slug]);
         let osc_url = make_osc_url(&meta.slug);
@@ -132,7 +144,7 @@ impl OscApp {
         &self.meta.slug
     }
 
-    pub fn release_date(&self) -> Timestamp {
+    pub fn release_date(&self) -> i64 {
         self.meta.release_date
     }
 
@@ -150,5 +162,17 @@ impl OscApp {
 
     pub fn osc_url(&self) -> &str {
         &self.osc_url
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::valid_slug;
+    #[test]
+    fn slug_cannot_escape_icon_directory() {
+        assert!(valid_slug("usb-loader_gx.1"));
+        for invalid in ["", ".", "..", "../outside", "a\\b", "C:foo", "name.", "CON", "Lpt1.txt"] {
+            assert!(!valid_slug(invalid), "{invalid}");
+        }
     }
 }
