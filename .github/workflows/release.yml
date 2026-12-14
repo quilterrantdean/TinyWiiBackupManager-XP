@@ -118,6 +118,9 @@ jobs:
           exes=(dist/*-windows-xp-x86-portable.exe)
           [[ ${#exes[@]} == 1 && -f dist/SHA256SUMS.txt ]] || { echo 'Missing or ambiguous XP artifact' >&2; exit 1; }
           (cd dist && sha256sum -c SHA256SUMS.txt)
+          # Preserve the exact upstream release description, including whitespace.
+          gh api "repos/mq1/TinyWiiBackupManager/releases/tags/$TAG" > upstream-release.json
+          python3 .github/scripts/upstream_release_notes.py
           existing=$(git ls-remote --tags origin "refs/tags/$TAG")
           if [[ -n "$existing" ]]; then
             existing_sha=${existing%%$'\t'*}
@@ -128,4 +131,4 @@ jobs:
           fi
           gh release create "$TAG" "${exes[0]}" dist/SHA256SUMS.txt \
             --verify-tag --title "TinyWiiBackupManager XP $TAG" \
-            --notes "Experimental Windows XP SP3 x86 portable build based on upstream $TAG. Tested source commit: $SOURCE_SHA. Real XP validation is still recommended."
+            --notes-file upstream-release-notes.md

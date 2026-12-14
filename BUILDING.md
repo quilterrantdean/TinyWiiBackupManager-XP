@@ -80,6 +80,8 @@ and 18:00 Europe/Lisbon time), selects the oldest unpublished
 version at or above this XP baseline, merges that upstream tag into the baseline
 in the build runner, and runs the XP tests/build. Only on success does it create
 a tag and GitHub Release containing the x86 portable EXE and `SHA256SUMS.txt`.
+The release description is copied verbatim from the upstream tag (including links
+or platform-specific instructions that may not apply to this XP-only fork).
 The release tag points to the exact integrated commit that was built. The default
 branch itself is not automatically updated; resolve any future upstream merge
 conflict on the XP baseline and merge the fix before retrying.
