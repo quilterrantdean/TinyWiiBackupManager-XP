@@ -57,8 +57,8 @@ jobs:
           if [[ -n "$INPUT_TAG" ]]; then
             [[ "$INPUT_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Invalid stable release tag' >&2; exit 1; }
           fi
-          gh api --paginate --slurp 'repos/mq1/TinyWiiBackupManager/releases?per_page=100' > upstream-releases.json
-          gh api --paginate --slurp "repos/$REPOSITORY/releases?per_page=100" > fork-releases.json
+          gh api --paginate 'repos/mq1/TinyWiiBackupManager/releases?per_page=100' --jq '.[] | {tag_name,draft,prerelease} | @json' > upstream-releases.jsonl
+          gh api --paginate "repos/$REPOSITORY/releases?per_page=100" --jq '.[] | {tag_name,draft,prerelease} | @json' > fork-releases.jsonl
           # Select the oldest missing stable version at or after the baseline,
           # so multiple upstream releases between checks are not skipped.
           # Manual dry-runs default to the most recent upstream stable release.

@@ -32,14 +32,14 @@ def select_release(upstream, fork, baseline, requested="", publish=False):
 
 def read_pages(path):
     with open(path, encoding="utf-8") as f:
-        return [item for page in json.load(f) for item in page]
+        return [json.loads(line) for line in f if line.strip()]
 
 
 def main():
     with open("Cargo.toml", "rb") as f:
         baseline = tomllib.load(f)["workspace"]["package"]["version"]
     publish = os.environ["EVENT_NAME"] == "schedule" or os.environ["INPUT_PUBLISH"] == "true"
-    print(select_release(read_pages("upstream-releases.json"), read_pages("fork-releases.json"),
+    print(select_release(read_pages("upstream-releases.jsonl"), read_pages("fork-releases.jsonl"),
                          baseline, os.environ["INPUT_TAG"], publish))
 
 
