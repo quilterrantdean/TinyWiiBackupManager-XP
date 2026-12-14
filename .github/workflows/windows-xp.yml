@@ -160,7 +160,7 @@ jobs:
             $stage, $zip, [System.IO.Compression.CompressionLevel]::SmallestSize, $false)
           python .github/scripts/verify_xp_zip.py $zip
           if ($LASTEXITCODE -ne 0) { throw 'Portable ZIP validation failed' }
-          Write-Output "Executable bytes: $((Get-Item $exe).Length); ZIP bytes: $((Get-Item $zip).Length)"
+          Write-Output "::notice title=XP package sizes::EXE bytes: $((Get-Item $exe).Length); ZIP bytes: $((Get-Item $zip).Length)"
       - name: Save integrated source
         if: ${{ inputs.upstream_tag != '' }}
         shell: pwsh
