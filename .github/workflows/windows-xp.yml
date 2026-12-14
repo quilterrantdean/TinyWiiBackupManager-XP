@@ -157,14 +157,21 @@ jobs:
         if: ${{ inputs.upstream_tag != '' }}
         shell: pwsh
         run: |
-          git bundle create "$env:RUNNER_TEMP/xp-source.bundle" HEAD
-          if ($LASTEXITCODE -ne 0) { throw 'Could not bundle integrated source' }
+          New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP/xp-source" | Out-Null
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Could not identify integrated source' }
+          if ($head -eq $env:GITHUB_SHA) {
+            Set-Content -Encoding ascii -Path "$env:RUNNER_TEMP/xp-source/baseline.txt" -Value $head
+          } else {
+            git bundle create "$env:RUNNER_TEMP/xp-source/xp-source.bundle" HEAD "^$env:GITHUB_SHA"
+            if ($LASTEXITCODE -ne 0) { throw 'Could not bundle integrated source' }
+          }
       - name: Upload integrated source
         if: ${{ inputs.upstream_tag != '' }}
         uses: actions/upload-artifact@v7
         with:
           name: windows-xp-source
-          path: ${{ runner.temp }}/xp-source.bundle
+          path: ${{ runner.temp }}/xp-source/
           if-no-files-found: error
       - name: Upload executable
         uses: actions/upload-artifact@v7
