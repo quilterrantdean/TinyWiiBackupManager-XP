@@ -97,7 +97,7 @@ jobs:
         with:
           name: dist-windows-xp-x86
           path: dist
-      - name: Publish XP executable and checksum
+      - name: Publish XP portable ZIP
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.plan.outputs.tag }}
@@ -114,10 +114,12 @@ jobs:
             [[ -f source/baseline.txt && "$SOURCE_SHA" == "$GITHUB_SHA" ]] || { echo 'Missing integrated source bundle' >&2; exit 1; }
             [[ "$(tr -d '\r\n' < source/baseline.txt)" == "$SOURCE_SHA" ]] || { echo 'Baseline source SHA mismatch' >&2; exit 1; }
           fi
-          shopt -s nullglob
-          exes=(dist/*-windows-xp-x86-portable.exe)
-          [[ ${#exes[@]} == 1 && -f dist/SHA256SUMS.txt ]] || { echo 'Missing or ambiguous XP artifact' >&2; exit 1; }
-          (cd dist && sha256sum -c SHA256SUMS.txt)
+          zip='dist/TinyWiiBackupManager-portable.zip'
+          [[ -f "$zip" ]] || { echo 'Missing XP portable ZIP' >&2; exit 1; }
+          python3 .github/scripts/verify_xp_zip.py "$zip"
+          # Preserve the exact upstream release description, including whitespace.
+          gh api "repos/mq1/TinyWiiBackupManager/releases/tags/$TAG" > upstream-release.json
+          python3 .github/scripts/upstream_release_notes.py
           existing=$(git ls-remote --tags origin "refs/tags/$TAG")
           if [[ -n "$existing" ]]; then
             existing_sha=${existing%%$'\t'*}
@@ -126,6 +128,6 @@ jobs:
             git tag "$TAG" "$SOURCE_SHA"
             git push origin "refs/tags/$TAG"
           fi
-          gh release create "$TAG" "${exes[0]}" dist/SHA256SUMS.txt \
+          gh release create "$TAG" "$zip" \
             --verify-tag --title "TinyWiiBackupManager XP $TAG" \
-            --notes "Experimental Windows XP SP3 x86 portable build based on upstream $TAG. Tested source commit: $SOURCE_SHA. Real XP validation is still recommended."
+            --notes-file upstream-release-notes.md

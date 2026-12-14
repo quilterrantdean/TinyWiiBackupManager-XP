@@ -95,9 +95,10 @@ jobs:
         shell: pwsh
         env:
           RUSTC_BOOTSTRAP: 1
+          CARGO_PROFILE_RELEASE_OPT_LEVEL: '2'
           RUSTFLAGS: '-C target-cpu=prescott -C target-feature=+crt-static'
-          CFLAGS_i686_win7_windows_msvc: '/clang:-O3 /clang:-march=prescott /clang:-fuse-ld=lld-link'
-          CXXFLAGS_i686_win7_windows_msvc: '/clang:-O3 /clang:-march=prescott /clang:-fuse-ld=lld-link'
+          CFLAGS_i686_win7_windows_msvc: '/clang:-O2 /clang:-march=prescott /clang:-fuse-ld=lld-link'
+          CXXFLAGS_i686_win7_windows_msvc: '/clang:-O2 /clang:-march=prescott /clang:-fuse-ld=lld-link'
         run: |
           $ErrorActionPreference = 'Continue'
           cargo --config .cargo/dist.toml --config 'target.i686-win7-windows-msvc.linker="link.exe"' build -Z build-std=std,panic_abort --locked --release --target i686-win7-windows-msvc --no-default-features --features dist-windows-xp 2>&1 | Tee-Object -FilePath build-xp.log
@@ -141,18 +142,25 @@ jobs:
             imports-xp.txt
             build-xp.log
           if-no-files-found: warn
-      - name: Package executable
+      - name: Package portable ZIP
         shell: pwsh
-        env:
-          VERSION_NAME: ${{ inputs.upstream_tag || (github.ref_type == 'tag' && github.ref_name) || github.sha }}
         run: |
-          New-Item -ItemType Directory -Force -Path dist | Out-Null
-          $exe = "dist/TinyWiiBackupManager-$env:VERSION_NAME-windows-xp-x86-portable.exe"
+          $ErrorActionPreference = 'Stop'
+          $stage = Join-Path $env:RUNNER_TEMP 'xp-package'
+          New-Item -ItemType Directory -Force -Path dist, $stage | Out-Null
+          $exe = Join-Path $stage 'TinyWiiBackupManager-portable.exe'
           Copy-Item target/i686-win7-windows-msvc/release/TinyWiiBackupManager.exe $exe
           $process = Start-Process -FilePath $exe -ArgumentList '--xp-portable-self-test' -Wait -PassThru
           if ($process.ExitCode -ne 0) { throw 'Packaged executable did not detect portable mode' }
           $hash = (Get-FileHash -Algorithm SHA256 $exe).Hash.ToLowerInvariant()
-          "$hash  $([System.IO.Path]::GetFileName($exe))" | Set-Content -Encoding ascii "dist/SHA256SUMS.txt"
+          "$hash  TinyWiiBackupManager-portable.exe" | Set-Content -Encoding ascii (Join-Path $stage 'SHA256SUMS.txt')
+          $zip = Join-Path (Resolve-Path dist).Path 'TinyWiiBackupManager-portable.zip'
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [System.IO.Compression.ZipFile]::CreateFromDirectory(
+            $stage, $zip, [System.IO.Compression.CompressionLevel]::SmallestSize, $false)
+          python .github/scripts/verify_xp_zip.py $zip
+          if ($LASTEXITCODE -ne 0) { throw 'Portable ZIP validation failed' }
+          Write-Output "::notice title=XP package sizes::EXE bytes: $((Get-Item $exe).Length); ZIP bytes: $((Get-Item $zip).Length)"
       - name: Save integrated source
         if: ${{ inputs.upstream_tag != '' }}
         shell: pwsh
@@ -173,7 +181,7 @@ jobs:
           name: windows-xp-source
           path: ${{ runner.temp }}/xp-source/
           if-no-files-found: error
-      - name: Upload executable
+      - name: Upload portable ZIP
         uses: actions/upload-artifact@v7
         with:
           name: dist-windows-xp-x86

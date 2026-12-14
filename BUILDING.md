@@ -58,9 +58,11 @@ The distributable artifact will be in `./dist`
 The `Windows XP x86` Actions workflow cross-compiles on an x64 Windows runner
 with the i686 MSVC target, LLVM, the MSVC linker, VC-LTL and YY-Thunks. It targets the
 Pentium 4 Prescott and uses tiny-skia software rendering rather than wgpu.
-The resulting executable and its PE import report are workflow artifacts. Tagged
-releases also include the experimental `windows-xp-x86-portable.exe` executable.
-Its name enables portable mode, storing data in `TinyWiiBackupManager-data`
+The workflow uses Rust release opt-level 2 and C/C++ -O2 with the Prescott target,
+plus LTO and symbol stripping. The EXE is not UPX-packed; the distributable ZIP
+is compressed. The ZIP and the PE import report are workflow artifacts. Tagged
+releases include `TinyWiiBackupManager-portable.zip`, containing the experimental
+`TinyWiiBackupManager-portable.exe` and `SHA256SUMS.txt`. The executable name enables portable mode, storing data in `TinyWiiBackupManager-data`
 next to the executable.
 This build is experimental: successful linking is not proof of compatibility;
 imports and actual startup and functionality on Windows XP must be tested before
@@ -79,7 +81,9 @@ workflow checks upstream stable releases every six hours (00:00, 06:00, 12:00
 and 18:00 Europe/Lisbon time), selects the oldest unpublished
 version at or above this XP baseline, merges that upstream tag into the baseline
 in the build runner, and runs the XP tests/build. Only on success does it create
-a tag and GitHub Release containing the x86 portable EXE and `SHA256SUMS.txt`.
+a tag and GitHub Release containing a ZIP with the x86 portable EXE and `SHA256SUMS.txt`.
+The release description is copied verbatim from the upstream tag (including links
+or platform-specific instructions that may not apply to this XP-only fork).
 The release tag points to the exact integrated commit that was built. The default
 branch itself is not automatically updated; resolve any future upstream merge
 conflict on the XP baseline and merge the fix before retrying.
