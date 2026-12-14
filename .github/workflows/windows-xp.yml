@@ -5,8 +5,22 @@ on:
     branches: ["arena/5bb90456-tinywiibackupmanager-xp", main, dev, xp-dev]
   pull_request:
   workflow_call:
+    outputs:
+      source_sha:
+        description: Commit built from the XP baseline and upstream tag
+        value: ${{ jobs.build.outputs.source_sha }}
+    inputs:
+      upstream_tag:
+        description: Upstream stable release tag to merge before building
+        required: false
+        type: string
+        default: ""
   workflow_dispatch:
     inputs:
+      upstream_tag:
+        description: Optional upstream stable release tag to integrate before building
+        required: false
+        type: string
       audit_run:
         description: Run ID of an existing XP build to audit (skips compilation)
         required: false
@@ -19,8 +33,31 @@ jobs:
   build:
     if: ${{ !inputs.audit_run }}
     runs-on: windows-2022
+    outputs:
+      source_sha: ${{ steps.source.outputs.sha }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Integrate upstream release
+        id: source
+        shell: pwsh
+        env:
+          UPSTREAM_TAG: ${{ inputs.upstream_tag }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:UPSTREAM_TAG) {
+            if ($env:UPSTREAM_TAG -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { throw 'Invalid stable release tag' }
+            git fetch --no-tags https://github.com/mq1/TinyWiiBackupManager.git "refs/tags/$($env:UPSTREAM_TAG):refs/tags/twbm-upstream-build"
+            if ($LASTEXITCODE -ne 0) { throw 'Failed to fetch upstream tag' }
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' merge --no-edit refs/tags/twbm-upstream-build
+            if ($LASTEXITCODE -ne 0) { throw 'Upstream integration failed; resolve conflicts before releasing' }
+            $version = python -c "import tomllib; print(tomllib.load(open('Cargo.toml', 'rb'))['workspace']['package']['version'])"
+            if ($LASTEXITCODE -ne 0 -or "v$version" -ne $env:UPSTREAM_TAG) { throw 'Merged source version does not match the release tag' }
+          }
+          $sha = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot identify merged source' }
+          "sha=$sha" >> $env:GITHUB_OUTPUT
       - uses: dtolnay/rust-toolchain@1.100
         with:
           components: rust-src
@@ -107,13 +144,28 @@ jobs:
       - name: Package executable
         shell: pwsh
         env:
-          VERSION_NAME: ${{ github.ref_type == 'tag' && github.ref_name || github.sha }}
+          VERSION_NAME: ${{ inputs.upstream_tag || (github.ref_type == 'tag' && github.ref_name) || github.sha }}
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           $exe = "dist/TinyWiiBackupManager-$env:VERSION_NAME-windows-xp-x86-portable.exe"
           Copy-Item target/i686-win7-windows-msvc/release/TinyWiiBackupManager.exe $exe
           $process = Start-Process -FilePath $exe -ArgumentList '--xp-portable-self-test' -Wait -PassThru
           if ($process.ExitCode -ne 0) { throw 'Packaged executable did not detect portable mode' }
+          $hash = (Get-FileHash -Algorithm SHA256 $exe).Hash.ToLowerInvariant()
+          "$hash  $([System.IO.Path]::GetFileName($exe))" | Set-Content -Encoding ascii "dist/SHA256SUMS.txt"
+      - name: Save integrated source
+        if: ${{ inputs.upstream_tag != '' }}
+        shell: pwsh
+        run: |
+          git bundle create "$env:RUNNER_TEMP/xp-source.bundle" HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Could not bundle integrated source' }
+      - name: Upload integrated source
+        if: ${{ inputs.upstream_tag != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-xp-source
+          path: ${{ runner.temp }}/xp-source.bundle
+          if-no-files-found: error
       - name: Upload executable
         uses: actions/upload-artifact@v7
         with:
