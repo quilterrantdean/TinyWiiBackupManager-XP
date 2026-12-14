@@ -3,7 +3,6 @@
 
 use crate::app::OscApp;
 use anyhow::{Context, Result};
-use jiff::{SignedDuration, Unit};
 use std::{
     collections::HashMap,
     fs,
@@ -36,6 +35,7 @@ impl OscAppManager {
         let res = load_cache(&cache_path, force_refresh, || {
             get_bytes(CONTENTS_URL, GENERIC_DOWNLOAD)
         });
+
 
         match res {
             Ok(apps) => OscAppManager::Loaded(apps),
@@ -115,11 +115,8 @@ impl OscAppList {
             .filter(|app| app.matches_search(&self.search_term))
     }
 
-    pub fn last_refresh(&self) -> SignedDuration {
-        SignedDuration::system_until(self.refreshed, SystemTime::now())
-            .ok()
-            .and_then(|d| d.round(Unit::Second).ok())
-            .unwrap_or(SignedDuration::MAX)
+    pub fn last_refresh(&self) -> Duration {
+        self.refreshed.elapsed().unwrap_or_default()
     }
 
     pub fn reload_icon(&mut self, slug: &str, data_dir: &Path) {

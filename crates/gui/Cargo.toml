@@ -90,8 +90,6 @@ rfd = "0.18"
 strum = { workspace = true }
 strum_macros = { workspace = true }
 fs_extra = { workspace = true }
-walkdir = "2"
-jiff = { workspace = true }
 
 [target.'cfg(any(target_os = "linux", all(target_os = "macos", target_arch = "aarch64")))'.dependencies]
 mundy = { version = "0.2", default-features = false, features = [
@@ -125,7 +123,7 @@ wgpu = { version = "27.0", default-features = false, features = [
 aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys", "alloc"] }
 winresource = "0.1"
 minreq = { version = "3", features = ["https-rustls"] }
-sevenz-rust2 = { version = "0.25", default-features = false, features = [
+sevenz-rust2 = { version = "0.28", default-features = false, features = [
   "util",
 ] }
 zip = { version = "9", default-features = false, features = [

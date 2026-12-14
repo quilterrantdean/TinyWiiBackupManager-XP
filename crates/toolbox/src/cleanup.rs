@@ -21,6 +21,7 @@ fn scan_dir_for_discs(path: &Path) -> Result<Vec<(PathBuf, wii_disc_info::Meta)>
             return None;
         }
         Some((path, meta))
+
     }
 
     let discs = fs::read_dir(path)?.filter_map(try_open_entry).collect();
