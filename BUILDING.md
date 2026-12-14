@@ -75,7 +75,8 @@ that the application works on Windows XP.
 
 After these workflows are merged into the repository's **default branch**, enable
 `XP release` under Actions and allow Actions to write repository contents. The
-workflow checks upstream stable releases daily, selects the oldest unpublished
+workflow checks upstream stable releases every six hours (00:00, 06:00, 12:00
+and 18:00 Europe/Lisbon time), selects the oldest unpublished
 version at or above this XP baseline, merges that upstream tag into the baseline
 in the build runner, and runs the XP tests/build. Only on success does it create
 a tag and GitHub Release containing the x86 portable EXE and `SHA256SUMS.txt`.

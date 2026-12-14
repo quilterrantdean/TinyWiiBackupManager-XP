@@ -2,7 +2,8 @@ name: XP release
 
 on:
   schedule:
-    - cron: '23 4 * * *'
+    - cron: '0 */6 * * *'
+      timezone: Europe/Lisbon
   workflow_dispatch:
     inputs:
       upstream_tag:
